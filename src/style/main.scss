@@ -1,0 +1,128 @@
+/* Base styles for toplevel_page_squarewoosync */
+.toplevel_page_squarewoosync {
+  .wp-menu-image {
+    @apply text-white;
+  }
+  #screen-meta {
+    @apply px-20 mx-auto hidden;
+  }
+
+  #wpbody-content {
+    height: 100%;
+    @apply bg-gray-100;
+  }
+
+  #wpfooter {
+    @apply hidden;
+  }
+  .notice {
+    @apply mx-20 mt-2 hidden;
+  }
+  .wp-submenu li:last-of-type {
+    @apply text-green-600;
+  }
+}
+#toplevel_page_squarewoosync .wp-submenu li:nth-child(5) a {
+  color: rgb(0, 178, 0) !important;
+  @apply font-semibold;
+}
+/* Base styles for wpcontent */
+#wpcontent {
+  padding-left: 0 !important;
+}
+
+/* Styles for square-woo-sync */
+#square-woo-sync {
+  @apply bg-gray-100 mx-auto h-full min-h-screen dark:bg-zinc-900;
+  .plugin-nav {
+    width: calc(100% - 160px);
+    @apply z-50 left-0;
+    margin-left: 160px;
+  }
+}
+
+/* Adjustments for smaller screens */
+@media (max-width: 960px) {
+  #square-woo-sync .plugin-nav {
+    width: calc(100% - 36px);
+  }
+}
+
+@media (max-width: 982px) {
+  #square-woo-sync .plugin-nav {
+    width: 100%;
+  }
+}
+
+@media (max-width: 1368px) {
+  .toplevel_page_squarewoosync #wpbody-content {
+    @apply px-5;
+  }
+}
+
+/* Additional styles */
+#adminmenu div.wp-menu-image {
+  display: flex;
+  justify-content: center;
+  padding: 4px !important;
+  padding-top: 0px !important;
+}
+
+.toast-position {
+  top: 8rem !important;
+}
+
+#wpbody-content {
+  @apply pb-0;
+}
+
+.dashboard-grid {
+  display: grid;
+  gap: 2rem;
+  grid-template-areas:
+    "actions actions log"
+    "support support log"
+    "support support log"
+    "pro pro log";
+  align-items: start; /* Align items to the top */
+}
+
+.actions {
+  grid-area: actions;
+}
+.log {
+  grid-area: log;
+  width: 400px;
+}
+.pro {
+  grid-area: pro;
+}
+.support {
+  grid-area: support;
+}
+.pro-2 {
+  grid-area: pro-2;
+}
+
+.html-block a {
+  @apply text-sky-400 underline;
+}
+
+.pro-badge {
+  @apply absolute text-xs inline-flex items-center rounded-full bg-purple-100 px-2 py-1 text-xs font-bold text-purple-700 ml-2;
+}
+
+@media (max-width: 900px) {
+  .dashboard-grid {
+    display: grid;
+    grid-template-areas:
+      "actions"
+      "log"
+      "support"
+      "pro";
+  }
+  .log {
+    grid-area: log;
+    width: 100%;
+  }
+}
