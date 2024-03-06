@@ -253,7 +253,7 @@ const InventoryTable = ( { getInventory } ) => {
 					</div>
 				</div>
 			</div>
-			<div className="sm:px-6 lg:px-8 relative overflow-hidden w-full">
+			<div className="sm:px-6 lg:px-8 relative overflow-auto w-full">
 				<table className="w-full min-w-full whitespace-nowrap text-left bg-white">
 					<TableHeader table={ tableInstance } />
 					<tbody className="divide-y divide-gray-200">

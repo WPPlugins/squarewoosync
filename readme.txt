@@ -4,7 +4,7 @@ Tags: square,inventory sync,woocommerce,square import,import,import products, sq
 Requires at least: 5.4
 Tested up to: 6.4
 Requires PHP: 7.4
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -102,6 +102,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Orders Coming Soon
 
 == Changelog ==
+= 1.5.1 =
+* CSS hotfix
+
 = 1.5.0 =
 * Added Square Location Selector for inventory counts
 

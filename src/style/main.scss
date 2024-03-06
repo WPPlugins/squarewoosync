@@ -21,6 +21,9 @@
   .wp-submenu li:last-of-type {
     @apply text-green-600;
   }
+  #screen-meta, #screen-meta-links {
+    @apply hidden;
+  }  
 }
 #toplevel_page_squarewoosync .wp-submenu li:nth-child(5) a {
   color: rgb(0, 178, 0) !important;
@@ -30,6 +33,7 @@
 #wpcontent {
   padding-left: 0 !important;
 }
+
 
 /* Styles for square-woo-sync */
 #square-woo-sync {
@@ -51,12 +55,6 @@
 @media (max-width: 982px) {
   #square-woo-sync .plugin-nav {
     width: 100%;
-  }
-}
-
-@media (max-width: 1368px) {
-  .toplevel_page_squarewoosync #wpbody-content {
-    @apply px-5;
   }
 }
 

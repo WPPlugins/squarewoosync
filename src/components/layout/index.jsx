@@ -21,7 +21,7 @@ function Layout({ children }) {
   const listItemClasses = "h-full flex items-center justify-center mb-0";
   return (
     <div className="relative">
-      <header className="bg-white dark:bg-zinc-800 xl:px-20 items-stretch justify-between h-14 hidden md:flex">
+      <header className="bg-white dark:bg-zinc-800 px-10 xl:px-20 items-stretch justify-between h-14 hidden xl:flex">
         <div className="flex items-center gap-px py-4 ">
           <img
             className="h-10 w-auto"
@@ -80,7 +80,7 @@ function Layout({ children }) {
         </div>
       </header>
 
-      <main className={`mx-auto pb-20 mt-10  xl:px-20`}>
+      <main className={`mx-auto pb-20 mt-10 px-10  xl:px-20`}>
         {children}
       </main>
     </div>
