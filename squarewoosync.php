@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Plugin Name:     SquareWooSync
+ * Plugin Name:     SquareSync for Woocommerce
  * Plugin URI:      https://squarewoosync.com
  * Description:     Automate inventory syncing with Square and Woocommerce. Dynanic data importing supports variations, images, categories and more. 
  * Author:          SquareWooSync
@@ -9,7 +9,7 @@
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         1.5.1
+ * Version:         1.5.2
  * Requires at least: 5.4
  * Requires PHP:      7.4
  *
@@ -34,7 +34,7 @@ final class SquareWooSync
      *
      * @var string
      */
-    const VERSION = '1.5.1';
+    const VERSION = '1.5.2';
 
     /**
      * Plugin slug.
