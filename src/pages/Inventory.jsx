@@ -76,7 +76,7 @@ export default function Inventory() {
 	}, [] );
 
 	return (
-		<div className="bg-white rounded-xl shadow-lg overflow-hidden mt-10">
+		<div className="bg-white rounded-xl overflow-hidden mt-10">
 			{ ! inventory && ! loading && (
 				<InvEmptyState
 					getInventory={ getInventory }

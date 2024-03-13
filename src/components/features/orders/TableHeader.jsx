@@ -1,25 +1,39 @@
-import { ArrowPathIcon } from "@heroicons/react/20/solid"
+import { ArrowPathIcon } from '@heroicons/react/20/solid';
 import DebouncedInput from '../../DebouncedInput';
 
-function TableHeader({ fetchOrders, globalFilter, setGlobalFilter }) {
-    return (
-        <div className="flex justify-bewteen items-center w-full">
-            <div className="text-sm leading-6 text-gray-900 py-5
-    flex gap-4 items-center">
-                <h2 className="text-base font-semibold leading-7 text-gray-900 " >Woo Orders</h2>
-                <button
-                    type="button"
-                    onClick={() => fetchOrders()}
-                    className="relative inline-flex items-center rounded-md bg-sky-500 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-sky-400"
-                >
-                    <ArrowPathIcon
-                        className="-ml-0.5 mr-1.5 h-4 w-4 text-white"
-                        aria-hidden="true"
-                    />
-                    <span>Refresh</span>
-                </button>
-            </div>
-            {/* <div className="relative flex">
+function TableHeader( { fetchOrders, globalFilter, setGlobalFilter } ) {
+	return (
+		<div className="flex justify-between items-center w-full">
+			<div
+				className="text-sm leading-6 text-gray-900 py-5
+    flex gap-4 items-center"
+			>
+				<h2 className="text-base font-semibold leading-7 text-gray-900 ">
+					Woo Orders
+				</h2>
+				<span class="inline-flex items-center gap-x-1.5 rounded-full bg-purple-100 px-2 py-1 text-xs font-medium text-purple-700">
+					<svg
+						class="h-1.5 w-1.5 fill-purple-500"
+						viewBox="0 0 6 6"
+						aria-hidden="true"
+					>
+						<circle cx="3" cy="3" r="3" />
+					</svg>
+					BETA
+				</span>
+				<button
+					type="button"
+					onClick={ () => fetchOrders() }
+					className="relative inline-flex items-center rounded-md bg-sky-500 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-sky-400"
+				>
+					<ArrowPathIcon
+						className="-ml-0.5 mr-1.5 h-4 w-4 text-white"
+						aria-hidden="true"
+					/>
+					<span>Refresh</span>
+				</button>
+			</div>
+			{ /* <div className="relative flex">
                 <DebouncedInput
                     value={globalFilter ?? ''}
                     onChange={(value) => setGlobalFilter(value)}
@@ -48,10 +62,9 @@ function TableHeader({ fetchOrders, globalFilter, setGlobalFilter }) {
                         </svg>
                     </kbd>
                 </div>
-            </div> */}
-        </div>
-
-    )
+            </div> */ }
+		</div>
+	);
 }
 
-export default TableHeader
+export default TableHeader;

@@ -2,83 +2,85 @@ import { NavLink } from 'react-router-dom';
 import LogoImg from '../../../assets/images/logo.png';
 
 // Function to generate NavLink with dynamic classes
-function CustomNavLink({ to, children }) {
-  return (
-    <NavLink
-      to={to}
-      className={({ isActive }) =>
-        isActive
-          ? 'text-sky-400 focus:!shadow-none active:text-sky-400 focus:text-sky-400 hover:!text-sky-400'
-          : 'focus:!shadow-none active:text-sky-400 focus:text-sky-400 hover:!text-sky-400'
-      }
-    >
-      {children}
-    </NavLink>
-  );
+function CustomNavLink( { to, children } ) {
+	return (
+		<NavLink
+			to={ to }
+			className={ ( { isActive } ) =>
+				isActive
+					? 'text-sky-400 focus:!shadow-none active:text-sky-400 focus:text-sky-400 hover:!text-sky-400'
+					: 'focus:!shadow-none active:text-sky-400 focus:text-sky-400 hover:!text-sky-400'
+			}
+		>
+			{ children }
+		</NavLink>
+	);
 }
 
-function Layout({ children }) {
-  const listItemClasses = "h-full flex items-center justify-center mb-0";
-  return (
-    <div className="relative">
-      <header className="bg-white dark:bg-zinc-800 px-10 xl:px-20 items-stretch justify-between h-14 hidden xl:flex">
-        <div className="flex items-center gap-px py-4 ">
-          <img
-            className="h-10 w-auto"
-            src={LogoImg}
-            alt="SquareWooSync"
-          />
-          <h2 className="ml-2 font-bold text-base dark:text-white">
-            SQUAREWOOSYNC
-          </h2>
-          <nav className="h-full ml-10">
-            <ul className="flex items-center h-full gap-4 justify-center divide-x divide-gray-200 font-semibold dark:text-zinc-300">
-              <li className={listItemClasses}>
-                <CustomNavLink to={'/'}>
-                  Dashboard
-                </CustomNavLink>
-              </li>
-              <li className={`${listItemClasses} pl-4`}>
-                <CustomNavLink to={'/inventory'}>
-                  Inventory
-                </CustomNavLink>
-              </li>
-              <li className={`${listItemClasses} pl-4`}>
-                <CustomNavLink to={'/orders'}>
-                  Orders
-                </CustomNavLink>
-              </li>
-              <li className={`${listItemClasses} pl-4`}>
-                <CustomNavLink to={'/settings/general'}>
-                  Settings
-                </CustomNavLink>
-              </li>
-              <li className={`${listItemClasses} pl-4`}>
-                <a
-                  target='_blank'
-                  href={'https://squarewoosync.com/documentation'}
-                  className={({ isActive }) =>
-                    isActive
-                      ? 'text-sky-400 focus:!shadow-none active:text-sky-400 focus:text-sky-400 hover:!text-sky-400'
-                      : 'focus:!shadow-none active:text-sky-400 focus:text-sky-400 hover:!text-sky-400'
-                  }
-                >
-                  Documentation
-                </a>
-              </li>
-            </ul>
-          </nav>
-        </div>
-        <div className="flex items-center justify-end">
-          <a
-            href="https://squarewoosync.com"
-            target="_blank"
-            className=" h-full bg-sky-400 flex justify-center items-center w-40 text-white font-bold"
-          >
-            Upgrade to Pro
-          </a>
-        </div>
-      </header>
+function Layout( { children } ) {
+	const listItemClasses = 'h-full flex items-center justify-center mb-0';
+	return (
+		<div className="relative">
+			<header className="bg-white dark:bg-zinc-800 px-10 xl:px-20 items-stretch justify-between h-14 hidden xl:flex">
+				<div className="flex items-center gap-px py-4 ">
+					<img
+						className="h-10 w-auto"
+						src={ LogoImg }
+						alt="SquareWooSync"
+					/>
+					<h2 className="ml-2 font-bold text-base dark:text-white">
+						SQUAREWOOSYNC
+					</h2>
+					<nav className="h-full ml-10">
+						<ul className="flex items-center h-full gap-4 justify-center divide-x divide-gray-200 font-semibold dark:text-zinc-300">
+							<li className={ listItemClasses }>
+								<CustomNavLink to={ '/' }>
+									Dashboard
+								</CustomNavLink>
+							</li>
+							<li className={ `${ listItemClasses } pl-4` }>
+								<CustomNavLink to={ '/inventory' }>
+									Inventory
+								</CustomNavLink>
+							</li>
+							<li className={ `${ listItemClasses } pl-4` }>
+								<CustomNavLink to={ '/orders' }>
+									Orders
+								</CustomNavLink>
+							</li>
+							<li className={ `${ listItemClasses } pl-4` }>
+								<CustomNavLink to={ '/settings/general' }>
+									Settings
+								</CustomNavLink>
+							</li>
+							<li className={ `${ listItemClasses } pl-4` }>
+								<a
+									target="_blank"
+									href={
+										'https://squarewoosync.com/documentation'
+									}
+									className={ ( { isActive } ) =>
+										isActive
+											? 'text-sky-400 focus:!shadow-none active:text-sky-400 focus:text-sky-400 hover:!text-sky-400'
+											: 'focus:!shadow-none active:text-sky-400 focus:text-sky-400 hover:!text-sky-400'
+									}
+								>
+									Documentation
+								</a>
+							</li>
+						</ul>
+					</nav>
+				</div>
+				<div className="flex items-center justify-end">
+					<a
+						href="https://squarewoosync.com"
+						target="_blank"
+						className=" h-full bg-sky-400 flex justify-center items-center w-40 text-white font-bold"
+					>
+						Upgrade to Pro
+					</a>
+				</div>
+			</header>
 
       <main className={`mx-auto pb-20 mt-10 px-10  xl:px-20`}>
         {children}

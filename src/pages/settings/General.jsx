@@ -139,7 +139,7 @@ export default function Settings() {
 
 	return (
 		<>
-			<div className="lg:flex lg:gap-x-16 bg-white rounded-2xl shadow-lg p-6">
+			<div className="lg:flex lg:gap-x-16 bg-white rounded-2xl p-6">
 				<aside className="flex border-b border-gray-900/5 lg:block lg:w-64 lg:flex-none lg:border-0 ">
 					<nav className="flex-none px-4 sm:px-6 lg:px-0">
 						<ul
