@@ -551,15 +551,24 @@ class OrdersController extends RESTController
         }
 
         $orders_data = array_map(function ($order) {
-            // Directly retrieving customer information from the order
-            $customer_data = [
-                'id' => $order->get_customer_id(),
-                'email' => $order->get_billing_email(),
-                'phone' => $order->get_billing_phone(),
-                'first_name' => $order->get_billing_first_name(),
-                'last_name' => $order->get_billing_last_name(),
-                // Include additional customer details as necessary
-            ];
+            if (!($order instanceof \WC_Order)) {
+                // Handle non-WC_Order objects, such as WC_Order_Refund, or simply skip them
+                return null; // or continue with some other logic
+            }
+
+              // Directly retrieving customer information from the order if available
+            $customer_id = method_exists($order, 'get_customer_id') ? $order->get_customer_id() : '';
+            $customer_data = [];
+            if ($customer_id) {
+                $customer_data = [
+                    'id' => $customer_id,
+                    'email' => $order->get_billing_email(),
+                    'phone' => $order->get_billing_phone(),
+                    'first_name' => $order->get_billing_first_name(),
+                    'last_name' => $order->get_billing_last_name(),
+                    // Include additional customer details as necessary
+                ];
+            }
 
             // Line items
             $line_items_data = array_map(function ($item) {
