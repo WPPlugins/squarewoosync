@@ -1,19 +1,19 @@
 <?php return array(
     'root' => array(
-        'name' => 'pixeldev/squarewoosync-pro',
+        'name' => 'pixeldev/squarewoosync',
         'pretty_version' => 'dev-main',
         'version' => 'dev-main',
-        'reference' => '45d023b098cc621ca45bfea46efd56d6982b9aa9',
+        'reference' => '59489c3577dfaa5c3d9a054e09c9fe28610b720e',
         'type' => 'project',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
         'dev' => true,
     ),
     'versions' => array(
-        'pixeldev/squarewoosync-pro' => array(
+        'pixeldev/squarewoosync' => array(
             'pretty_version' => 'dev-main',
             'version' => 'dev-main',
-            'reference' => '45d023b098cc621ca45bfea46efd56d6982b9aa9',
+            'reference' => '59489c3577dfaa5c3d9a054e09c9fe28610b720e',
             'type' => 'project',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

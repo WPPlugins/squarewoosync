@@ -95,7 +95,7 @@ export default function Orders() {
 				{ ! loading && ! error && (
 					<div className="sm:px-6 px-4">
 						{ data && data.length > 0 ? (
-							<Table data={ data }  />
+							<Table data={ data.filter(order => order !== null) }  />
 						) : (
 							<div>No orders found.</div>
 						) }

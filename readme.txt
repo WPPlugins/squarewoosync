@@ -102,6 +102,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 2.0.4 =
+* Orders hot fix - remove null values
+
 = 2.0.3 =
 * Increased orders collected per page
 * Update orders table ui to update state without reloading

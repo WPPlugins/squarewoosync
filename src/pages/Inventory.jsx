@@ -81,6 +81,7 @@ export default function Inventory() {
 				<InvEmptyState
 					getInventory={ getInventory }
 					validToken={ validToken }
+					loading={loading}
 				/>
 			) }
 			{ loading && <InvLoading /> }
