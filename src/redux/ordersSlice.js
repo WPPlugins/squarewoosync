@@ -32,7 +32,11 @@ const ordersSlice = createSlice( {
 		loading: false,
 		error: null,
 	},
-	reducers: {},
+	reducers: {
+		setOrders: ( state, action ) => {
+			state.data = action.payload;
+		},
+	},
 	extraReducers: ( builder ) => {
 		builder
 			.addCase( fetchOrders.pending, ( state ) => {
@@ -50,5 +54,7 @@ const ordersSlice = createSlice( {
 			} );
 	},
 } );
+
+export const { setOrders } = ordersSlice.actions;
 
 export default ordersSlice.reducer;

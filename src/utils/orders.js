@@ -32,7 +32,7 @@ async function fetchOrders(page = 0, perPage = 20, allOrders = []) {
 }
 
 // Main function to get all Woo orders
-export const getWooOrders = async (perPage = 20) => {
+export const getWooOrders = async (perPage = 99) => {
     const id = toast.loading('Retrieving Woo Orders');
     try {
         // Fetch orders recursively

@@ -6,7 +6,7 @@ import {
     getSortedRowModel,
     useReactTable,
 } from '@tanstack/react-table';
-import { useMemo, useState, Fragment, useEffect } from '@wordpress/element';
+import { useMemo, useState, Fragment } from '@wordpress/element';
 import { classNames } from '../../../utils/classHelper';
 import {
     ChevronDownIcon,
@@ -16,7 +16,7 @@ import {
 import TableHeader from './TableHeader';
 import { filterRows } from '../../../utils/filterRows';
 import { useDispatch, useSelector } from 'react-redux';
-import { fetchOrders } from '../../../redux/ordersSlice';
+import { fetchOrders, setOrders } from '../../../redux/ordersSlice';
 import { PlaceholderIcon } from '../inventory/table/Icons';
 import apiFetch from '@wordpress/api-fetch';
 import { getPaginationRowModel } from '@tanstack/react-table';
@@ -29,9 +29,28 @@ function Table({ data }) {
     const [globalFilter, setGlobalFilter] = useState('');
     const [sorting, setSorting] = useState([]);
     const [expanded, setExpanded] = useState({});
-    const [creatingOrder, setCreatingOrder] = useState(false)
+    const [creatingOrder, setCreatingOrder] = useState(null)
+
+    const updateTable = (id, squareData) => {
+        const newTableData = data.map(row => {
+            if (row && row.id) {
+                if (row.id === id) {
+                    return {
+                        ...row,
+                        square_data: JSON.stringify(squareData)
+                    }
+                } else {
+                    return row
+                }
+            } else {
+                return row
+            }
+        })
+        return newTableData
+    }
+
     const createOrder = async (id) => {
-        setCreatingOrder(true)
+        setCreatingOrder(id)
         const toastID = toast.loading(`Attempting to create Square order & transaction`);
         try {
             const result = await apiFetch({
@@ -40,7 +59,7 @@ function Table({ data }) {
                 data: { order_id: id },
             });
 
-
+            console.log(result)
             if (result.data.payment && result.data.order) {
                 toast.update(toastID, {
                     render: 'Square order and transaction created successfully',
@@ -50,7 +69,7 @@ function Table({ data }) {
                     hideProgressBar: false,
                     closeOnClick: true,
                 });
-                dispatch(fetchOrders({ forceRefresh: true }))
+                dispatch(setOrders(updateTable(id, result.data)))
             } else {
                 toast.update(toastID, {
                     render: 'Failed to create order & transaction',
@@ -59,9 +78,8 @@ function Table({ data }) {
                     autoClose: false,
                     closeOnClick: true,
                 });
-                setCreatingOrder(false)
             }
-
+            setCreatingOrder(null)
         } catch (error) {
             toast.update(toastID, {
                 render: 'Failed to create order & transaction: ' + error.error,
@@ -71,17 +89,9 @@ function Table({ data }) {
                 closeOnClick: true,
             });
             console.log(error);
-            setCreatingOrder(false)
+            setCreatingOrder(null)
         }
     };
-
-    useEffect(() => {
-        if (loading) {
-            setCreatingOrder(true)
-        } else {
-            setCreatingOrder(false)
-        }
-    }, [loading])
 
     const columns = useMemo(
         () => [
@@ -268,523 +278,536 @@ function Table({ data }) {
 
     return (
         <>
-            {creatingOrder ? <div>Loading</div> : <>            <TableHeader
+            <TableHeader
                 fetchOrders={() =>
                     dispatch(fetchOrders({ forceRefresh: true }))
                 }
                 setGlobalFilter={setGlobalFilter}
                 globalFilter={globalFilter}
             />
-                <table className="w-full">
-                    <thead className="border-b border-gray-900/10 text-sm leading-6 text-gray-900">
-                        {table.getHeaderGroups().map((headerGroup) => (
-                            <tr key={headerGroup.id}>
-                                {headerGroup.headers.map((header) => {
-                                    return (
-                                        <th
-                                            key={header.id}
-                                            colSpan={header.colSpan}
-                                            className="p-2 font-bold text-left"
-                                        >
-                                            {header.isPlaceholder ? null : (
-                                                <div
-                                                    {...{
-                                                        className:
-                                                            header.column.getCanSort()
-                                                                ? 'cursor-pointer select-none'
-                                                                : '',
-                                                        onClick:
-                                                            header.column.getToggleSortingHandler(),
-                                                    }}
-                                                >
-                                                    {flexRender(
-                                                        header.column.columnDef
-                                                            .header,
-                                                        header.getContext()
-                                                    )}
-                                                    {{
-                                                        asc: (
-                                                            <ChevronUpIcon className="w-4 h-4 inline-block ml-1" />
-                                                        ),
-                                                        desc: (
-                                                            <ChevronDownIcon className="w-4 h-4 inline-block ml-1" />
-                                                        ),
-                                                    }[
-                                                        header.column.getIsSorted()
-                                                    ] ?? null}
-                                                </div>
-                                            )}
-                                        </th>
-                                    );
-                                })}
-                            </tr>
-                        ))}
-                    </thead>
-                    <tbody className="divide-y divide-gray-200">
-                        {table.getRowModel().rows.map((row) => (
-                            <Fragment key={row.id}>
-                                <tr
-                                    className="cursor-pointer"
-                                    onClick={() => {
-                                        // Toggle the expanded state for this row
-                                        table.setExpanded((old) => ({
-                                            ...old,
-                                            [row.id]: !old[row.id],
-                                        }));
-                                    }}
-                                >
-                                    {row.getVisibleCells().map((cell) => {
-                                        if (cell.column.id === 'expander') {
-                                            // Chevron cell with its own click event
-                                            // Prevent event bubbling to avoid triggering the row's onClick
+            <table className="w-full">
+                <thead className="border-b border-gray-900/10 text-sm leading-6 text-gray-900">
+                    {table.getHeaderGroups().map((headerGroup) => (
+                        <tr key={headerGroup.id}>
+                            {headerGroup.headers.map((header) => {
+                                return (
+                                    <th
+                                        key={header.id}
+                                        colSpan={header.colSpan}
+                                        className="p-2 font-bold text-left"
+                                    >
+                                        {header.isPlaceholder ? null : (
+                                            <div
+                                                {...{
+                                                    className:
+                                                        header.column.getCanSort()
+                                                            ? 'cursor-pointer select-none'
+                                                            : '',
+                                                    onClick:
+                                                        header.column.getToggleSortingHandler(),
+                                                }}
+                                            >
+                                                {flexRender(
+                                                    header.column.columnDef
+                                                        .header,
+                                                    header.getContext()
+                                                )}
+                                                {{
+                                                    asc: (
+                                                        <ChevronUpIcon className="w-4 h-4 inline-block ml-1" />
+                                                    ),
+                                                    desc: (
+                                                        <ChevronDownIcon className="w-4 h-4 inline-block ml-1" />
+                                                    ),
+                                                }[
+                                                    header.column.getIsSorted()
+                                                ] ?? null}
+                                            </div>
+                                        )}
+                                    </th>
+                                );
+                            })}
+                        </tr>
+                    ))}
+                </thead>
+                <tbody className="divide-y divide-gray-200">
+                    {table.getRowModel().rows.map((row) => {
+                        if (creatingOrder && creatingOrder === row.original.id) {
+                            return (
+                                <tr key={row.id}>
+                                    <td colSpan={100}>
+                                        <div className='animate-pulse h-6 bg-gray-200 rounded my-1'></div>
+                                    </td>
+                                </tr>
+                            )
+                        } else {
+                            return (
+                                <Fragment key={row.id}>
+                                    <tr
+                                        className="cursor-pointer"
+                                        onClick={() => {
+                                            // Toggle the expanded state for this row
+                                            table.setExpanded((old) => ({
+                                                ...old,
+                                                [row.id]: !old[row.id],
+                                            }));
+                                        }}
+                                    >
+                                        {row.getVisibleCells().map((cell) => {
+                                            if (cell.column.id === 'expander') {
+                                                // Chevron cell with its own click event
+                                                // Prevent event bubbling to avoid triggering the row's onClick
+                                                return (
+                                                    <td
+                                                        key={cell.id}
+                                                        className="py-4 px-2"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation(); // Stop the event from bubbling up to the row
+                                                            table.setExpanded(
+                                                                (old) => ({
+                                                                    ...old,
+                                                                    [row.id]:
+                                                                        !old[row.id],
+                                                                })
+                                                            );
+                                                        }}
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            aria-label="Expand row"
+                                                        >
+                                                            {row.getIsExpanded() ? (
+                                                                <ChevronDownIcon className="w-4 h-4 text-black" />
+                                                            ) : (
+                                                                <ChevronRightIcon className="w-4 h-4 text-black" />
+                                                            )}
+                                                        </button>
+                                                    </td>
+                                                );
+                                            }
+
+                                            // Render other cells normally
                                             return (
                                                 <td
                                                     key={cell.id}
-                                                    className="py-4 px-2"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation(); // Stop the event from bubbling up to the row
-                                                        table.setExpanded(
-                                                            (old) => ({
-                                                                ...old,
-                                                                [row.id]:
-                                                                    !old[row.id],
-                                                            })
-                                                        );
-                                                    }}
+                                                    className="py-4 px-2 text-gray-600"
                                                 >
-                                                    <button
-                                                        type="button"
-                                                        aria-label="Expand row"
-                                                    >
-                                                        {row.getIsExpanded() ? (
-                                                            <ChevronDownIcon className="w-4 h-4 text-black" />
-                                                        ) : (
-                                                            <ChevronRightIcon className="w-4 h-4 text-black" />
-                                                        )}
-                                                    </button>
+                                                    {flexRender(
+                                                        cell.column.columnDef.cell,
+                                                        cell.getContext()
+                                                    )}
                                                 </td>
                                             );
-                                        }
+                                        })}
+                                    </tr>
+                                    {row.getIsExpanded() && (
+                                        <tr>
+                                            <td colSpan={100} className="">
+                                                {' '}
+                                                { /* Adjust the colSpan based on your table's columns */}
+                                                <div className="p-6 mb-4 grid md:grid-cols-12 w-full gap-10 bg-slate-50 rounded-b-xl">
+                                                    <div className="md:col-span-full">
+                                                        <div className=" flex items-center justify-center gap-4">
+                                                            <a
+                                                                className="rounded  px-2 py-1 text-xs font-semibold text-sky-500 border-sky-500 border hover:border-sky-200 shadow-sm  hover:text-sky-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600 cursor-pointer"
+                                                                href={`/wp-admin/post.php?post=${row.original.id}&action=edit`}
+                                                                target="_blank"
+                                                            >
+                                                                View Woo Order
+                                                            </a>
+                                                            {!row.original
+                                                                .square_data &&
+                                                                row.original.status !==
+                                                                'pending' &&
+                                                                row.original.status !==
+                                                                'cancelled' &&
+                                                                row.original.status !==
+                                                                'draft' &&
+                                                                row.original.status !==
+                                                                'on-hold' &&
+                                                                row.original.status !==
+                                                                'refunded' &&
+                                                                row.original.status !==
+                                                                'failed' && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            createOrder(
+                                                                                row
+                                                                                    .original
+                                                                                    .id
+                                                                            )
+                                                                        }
+                                                                        className="rounded bg-sky-600 px-2 py-1 text-xs font-semibold text-white border border-sky-600 hover:border-sky-500 shadow-sm hover:bg-sky-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                                                                    >
+                                                                        Sync to Square
+                                                                    </button>
+                                                                )}
+                                                        </div>
 
-                                        // Render other cells normally
-                                        return (
-                                            <td
-                                                key={cell.id}
-                                                className="py-4 px-2 text-gray-600"
-                                            >
-                                                {flexRender(
-                                                    cell.column.columnDef.cell,
-                                                    cell.getContext()
-                                                )}
-                                            </td>
-                                        );
-                                    })}
-                                </tr>
-                                {row.getIsExpanded() && (
-                                    <tr>
-                                        <td colSpan={100} className="">
-                                            {' '}
-                                            { /* Adjust the colSpan based on your table's columns */}
-                                            <div className="p-6 mb-4 grid md:grid-cols-12 w-full gap-10 bg-slate-50 rounded-b-xl">
-                                                <div className="md:col-span-full">
-                                                    <div className=" flex items-center justify-center gap-4">
-                                                        <a
-                                                            className="rounded  px-2 py-1 text-xs font-semibold text-sky-500 border-sky-500 border hover:border-sky-200 shadow-sm  hover:text-sky-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600 cursor-pointer"
-                                                            href={`/wp-admin/post.php?post=${row.original.id}&action=edit`}
-                                                            target="_blank"
-                                                        >
-                                                            View Woo Order
-                                                        </a>
-                                                        {!row.original
-                                                            .square_data &&
-                                                            row.original.status !==
-                                                            'pending' &&
-                                                            row.original.status !==
-                                                            'cancelled' &&
-                                                            row.original.status !==
-                                                            'draft' &&
-                                                            row.original.status !==
-                                                            'on-hold' &&
-                                                            row.original.status !==
-                                                            'refunded' &&
-                                                            row.original.status !==
-                                                            'failed' && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        createOrder(
-                                                                            row
-                                                                                .original
-                                                                                .id
-                                                                        )
-                                                                    }
-                                                                    className="rounded bg-sky-600 px-2 py-1 text-xs font-semibold text-white border border-sky-600 hover:border-sky-500 shadow-sm hover:bg-sky-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
-                                                                >
-                                                                    Sync to Square
-                                                                </button>
+                                                        {(row.original.status ===
+                                                            'pending' ||
+                                                            row.original.status ===
+                                                            'cancelled' ||
+                                                            row.original.status ===
+                                                            'draft' ||
+                                                            row.original.status ===
+                                                            'on-hold' ||
+                                                            row.original.status ===
+                                                            'refunded' ||
+                                                            row.original.status ===
+                                                            'failed') && (
+                                                                <p className="text-center mt-2 mx-auto max-w-xl">
+                                                                    Only completed or
+                                                                    processing orders can be
+                                                                    synced to Square
+                                                                </p>
                                                             )}
                                                     </div>
-
-                                                    {(row.original.status ===
-                                                        'pending' ||
-                                                        row.original.status ===
-                                                        'cancelled' ||
-                                                        row.original.status ===
-                                                        'draft' ||
-                                                        row.original.status ===
-                                                        'on-hold' ||
-                                                        row.original.status ===
-                                                        'refunded' ||
-                                                        row.original.status ===
-                                                        'failed') && (
-                                                            <p className="text-center mt-2 mx-auto max-w-xl">
-                                                                Only completed or
-                                                                processing orders can be
-                                                                synced to Square
-                                                            </p>
-                                                        )}
-                                                </div>
-                                                <div className="md:col-span-6">
-                                                    <p className="font-semibold text-lg mb-4">
-                                                        Order Line Items
-                                                    </p>
-                                                    <ul className="divide-y divide-gray-200">
-                                                        {row.original.line_items.map(
-                                                            (item) => {
-                                                                return (
-                                                                    <li
-                                                                        key={
-                                                                            item.product_id
-                                                                        }
-                                                                        className="flex gap-2 items-center py-2"
-                                                                    >
-                                                                        {item.image ? (
-                                                                            <img
-                                                                                src={
-                                                                                    item.image
-                                                                                }
-                                                                                className="w-12 h-12 object-contain rounded-lg"
-                                                                            />
-                                                                        ) : (
-                                                                            <div className="w-12 h-12 object-contain rounded-lg bg-white flex items-center justify-center">
-                                                                                <PlaceholderIcon />
-                                                                            </div>
-                                                                        )}
-                                                                        <div>
-                                                                            <p className="font-semibold">
-                                                                                {
-                                                                                    item.product_name
-                                                                                }
-                                                                            </p>
-                                                                            <p>
-                                                                                SKU:{' '}
-                                                                                <span className="text-sky-500">
-                                                                                    {
-                                                                                        item.sku
-                                                                                    }
-                                                                                </span>
-                                                                            </p>
-                                                                            <p>
-                                                                                Square
-                                                                                product
-                                                                                ID:{' '}
-                                                                                <span
-                                                                                    className={`${item
-                                                                                        .square_product_id
-                                                                                        .length >
-                                                                                        0
-                                                                                        ? 'text-sky-500'
-                                                                                        : 'text-red-500'
-                                                                                        }`}
-                                                                                >
-                                                                                    {item
-                                                                                        .square_product_id
-                                                                                        .length >
-                                                                                        0
-                                                                                        ? item.square_product_id
-                                                                                        : 'Not Linked'}
-                                                                                </span>
-                                                                            </p>
-                                                                            <p>
-                                                                                Price:
-                                                                                $
-                                                                                {
-                                                                                    item.price
-                                                                                }{' '}
-                                                                                x{' '}
-                                                                                {
-                                                                                    item.quantity
-                                                                                }{' '}
-                                                                                |
-                                                                                Total
-                                                                                cost:
-                                                                                $
-                                                                                {
-                                                                                    item.total
-                                                                                }
-                                                                            </p>
-                                                                        </div>
-                                                                    </li>
-                                                                );
-                                                            }
-                                                        )}
-                                                    </ul>
-                                                </div>
-                                                <div className="md:col-span-6">
-                                                    <p className="font-semibold text-lg mb-4">
-                                                        Order Totals
-                                                    </p>
-                                                    <ul className="w-fulldivide-y divide-slate-100">
-                                                        <li className="flex justify-between">
-                                                            Subtotal:{' '}
-                                                            <strong>
-                                                                $
-                                                                {row.original.order_subtotal.toFixed(
-                                                                    2
-                                                                )}
-                                                            </strong>
-                                                        </li>
-                                                        <li className="flex justify-between">
-                                                            Discount Total:{' '}
-                                                            <strong>
-                                                                -$
-                                                                {
-                                                                    row.original
-                                                                        .discount_total
-                                                                }
-                                                            </strong>
-                                                        </li>
-                                                        <li className="flex justify-between">
-                                                            Shipping Total:{' '}
-                                                            <strong>
-                                                                $
-                                                                {
-                                                                    row.original
-                                                                        .shipping_total
-                                                                }
-                                                            </strong>
-                                                        </li>
-                                                        <li className="flex justify-between">
-                                                            Total Tax:{' '}
-                                                            <strong>
-                                                                $
-                                                                {
-                                                                    row.original
-                                                                        .total_tax
-                                                                }
-                                                            </strong>
-                                                        </li>
-                                                        <li className="flex justify-between">
-                                                            Total:{' '}
-                                                            <strong>
-                                                                $
-                                                                {
-                                                                    row.original
-                                                                        .total
-                                                                }
-                                                            </strong>
-                                                        </li>
-                                                    </ul>
-                                                    <p className="font-semibold text-lg mb-4 mt-8">
-                                                        Customer Details
-                                                    </p>
-                                                    <ul className="divide-y divide-slate-100">
-                                                        <li className="flex justify-between">
-                                                            First Name:{' '}
-                                                            <span className="text-left  font-bold">
-                                                                {
-                                                                    row.original
-                                                                        .customer
-                                                                        .first_name
-                                                                }
-                                                            </span>
-                                                        </li>
-                                                        <li className="flex justify-between">
-                                                            Last Name:{' '}
-                                                            <span className="text-left font-bold">
-                                                                {
-                                                                    row.original
-                                                                        .customer
-                                                                        .last_name
-                                                                }
-                                                            </span>
-                                                        </li>
-                                                        <li className="flex justify-between">
-                                                            Email:{' '}
-                                                            <span className="text-left  font-bold">
-                                                                {
-                                                                    row.original
-                                                                        .customer
-                                                                        .email
-                                                                }
-                                                            </span>
-                                                        </li>
-                                                        <li className="flex justify-between">
-                                                            Phone:{' '}
-                                                            <span className="text-left  font-bold">
-                                                                {
-                                                                    row.original
-                                                                        .customer
-                                                                        .phone
-                                                                }
-                                                            </span>
-                                                        </li>
-                                                    </ul>
-                                                </div>
-                                                <div className="md:col-span-full">
-                                                    <p className="font-semibold text-lg mb-4">
-                                                        Square Order Details
-                                                    </p>
-                                                    {!row.original.square_data ? (
-                                                        <p>
-                                                            Sync this order with
-                                                            Square to view orders
-                                                            details provided by
-                                                            Square
+                                                    <div className="md:col-span-6">
+                                                        <p className="font-semibold text-lg mb-4">
+                                                            Order Line Items
                                                         </p>
-                                                    ) : (
-                                                        <div className="flex justify-start gap-20 items-start">
-                                                            <div>
-                                                                <p className="text-base font-semibold">
-                                                                    Order details:
-                                                                </p>
-                                                                <p>
-                                                                    Order ID:{' '}
-                                                                    <span className="font-semibold">
-                                                                        {
-                                                                            getValueFromJson(
-                                                                                row
-                                                                                    .original
-                                                                                    .square_data
-                                                                            )[
-                                                                            'order'
-                                                                            ][
-                                                                            'data'
-                                                                            ][
-                                                                            'order'
-                                                                            ][
-                                                                            'id'
-                                                                            ]
-                                                                        }
-                                                                    </span>
-                                                                </p>
-                                                                <p>
-                                                                    Ticket name:{' '}
-                                                                    <span className="font-semibold">
-                                                                        {
-                                                                            getValueFromJson(
-                                                                                row
-                                                                                    .original
-                                                                                    .square_data
-                                                                            )[
-                                                                            'order'
-                                                                            ][
-                                                                            'data'
-                                                                            ][
-                                                                            'order'
-                                                                            ][
-                                                                            'ticket_name'
-                                                                            ]
-                                                                        }
-                                                                    </span>
-                                                                </p>
-                                                                <a
-                                                                    href={`https://squareup.com/dashboard/orders/overview/${getValueFromJson(
-                                                                        row
-                                                                            .original
-                                                                            .square_data
-                                                                    )[
-                                                                        'order'
-                                                                    ]['data'][
-                                                                        'order'
-                                                                    ]['id']
-                                                                        }`}
-                                                                    target="_blank"
-                                                                    className="text-sky-500"
-                                                                >
-                                                                    View order
-                                                                </a>
-                                                            </div>
-                                                            <div>
-                                                                <p className="text-base font-semibold">
-                                                                    Payment Details:
-                                                                </p>
-                                                                <p>
-                                                                    Payment ID:{' '}
-                                                                    <span className="font-semibold">
-                                                                        {
-                                                                            getValueFromJson(
-                                                                                row
-                                                                                    .original
-                                                                                    .square_data
-                                                                            )[
-                                                                            'payment'
-                                                                            ][
-                                                                            'data'
-                                                                            ][
-                                                                            'payment'
-                                                                            ][
-                                                                            'id'
-                                                                            ]
-                                                                        }
-                                                                    </span>
-                                                                </p>
-                                                                <p>
-                                                                    Receipt Number:{' '}
-                                                                    <span className="font-semibold">
-                                                                        {
-                                                                            getValueFromJson(
-                                                                                row
-                                                                                    .original
-                                                                                    .square_data
-                                                                            )[
-                                                                            'payment'
-                                                                            ][
-                                                                            'data'
-                                                                            ][
-                                                                            'payment'
-                                                                            ][
-                                                                            'receipt_number'
-                                                                            ]
-                                                                        }
-                                                                    </span>
-                                                                </p>
-                                                                <a
-                                                                    href={
-                                                                        getValueFromJson(
+                                                        <ul className="divide-y divide-gray-200">
+                                                            {row.original.line_items.map(
+                                                                (item) => {
+                                                                    return (
+                                                                        <li
+                                                                            key={
+                                                                                item.product_id
+                                                                            }
+                                                                            className="flex gap-2 items-center py-2"
+                                                                        >
+                                                                            {item.image ? (
+                                                                                <img
+                                                                                    src={
+                                                                                        item.image
+                                                                                    }
+                                                                                    className="w-12 h-12 object-contain rounded-lg"
+                                                                                />
+                                                                            ) : (
+                                                                                <div className="w-12 h-12 object-contain rounded-lg bg-white flex items-center justify-center">
+                                                                                    <PlaceholderIcon />
+                                                                                </div>
+                                                                            )}
+                                                                            <div>
+                                                                                <p className="font-semibold">
+                                                                                    {
+                                                                                        item.product_name
+                                                                                    }
+                                                                                </p>
+                                                                                <p>
+                                                                                    SKU:{' '}
+                                                                                    <span className="text-sky-500">
+                                                                                        {
+                                                                                            item.sku
+                                                                                        }
+                                                                                    </span>
+                                                                                </p>
+                                                                                <p>
+                                                                                    Square
+                                                                                    product
+                                                                                    ID:{' '}
+                                                                                    <span
+                                                                                        className={`${item
+                                                                                            .square_product_id
+                                                                                            .length >
+                                                                                            0
+                                                                                            ? 'text-sky-500'
+                                                                                            : 'text-red-500'
+                                                                                            }`}
+                                                                                    >
+                                                                                        {item
+                                                                                            .square_product_id
+                                                                                            .length >
+                                                                                            0
+                                                                                            ? item.square_product_id
+                                                                                            : 'Not Linked'}
+                                                                                    </span>
+                                                                                </p>
+                                                                                <p>
+                                                                                    Price:
+                                                                                    $
+                                                                                    {
+                                                                                        item.price
+                                                                                    }{' '}
+                                                                                    x{' '}
+                                                                                    {
+                                                                                        item.quantity
+                                                                                    }{' '}
+                                                                                    |
+                                                                                    Total
+                                                                                    cost:
+                                                                                    $
+                                                                                    {
+                                                                                        item.total
+                                                                                    }
+                                                                                </p>
+                                                                            </div>
+                                                                        </li>
+                                                                    );
+                                                                }
+                                                            )}
+                                                        </ul>
+                                                    </div>
+                                                    <div className="md:col-span-6">
+                                                        <p className="font-semibold text-lg mb-4">
+                                                            Order Totals
+                                                        </p>
+                                                        <ul className="w-fulldivide-y divide-slate-100">
+                                                            <li className="flex justify-between">
+                                                                Subtotal:{' '}
+                                                                <strong>
+                                                                    $
+                                                                    {row.original.order_subtotal.toFixed(
+                                                                        2
+                                                                    )}
+                                                                </strong>
+                                                            </li>
+                                                            <li className="flex justify-between">
+                                                                Discount Total:{' '}
+                                                                <strong>
+                                                                    -$
+                                                                    {
+                                                                        row.original
+                                                                            .discount_total
+                                                                    }
+                                                                </strong>
+                                                            </li>
+                                                            <li className="flex justify-between">
+                                                                Shipping Total:{' '}
+                                                                <strong>
+                                                                    $
+                                                                    {
+                                                                        row.original
+                                                                            .shipping_total
+                                                                    }
+                                                                </strong>
+                                                            </li>
+                                                            <li className="flex justify-between">
+                                                                Total Tax:{' '}
+                                                                <strong>
+                                                                    $
+                                                                    {
+                                                                        row.original
+                                                                            .total_tax
+                                                                    }
+                                                                </strong>
+                                                            </li>
+                                                            <li className="flex justify-between">
+                                                                Total:{' '}
+                                                                <strong>
+                                                                    $
+                                                                    {
+                                                                        row.original
+                                                                            .total
+                                                                    }
+                                                                </strong>
+                                                            </li>
+                                                        </ul>
+                                                        <p className="font-semibold text-lg mb-4 mt-8">
+                                                            Customer Details
+                                                        </p>
+                                                        <ul className="divide-y divide-slate-100">
+                                                            <li className="flex justify-between">
+                                                                First Name:{' '}
+                                                                <span className="text-left  font-bold">
+                                                                    {
+                                                                        row.original
+                                                                            .customer
+                                                                            .first_name
+                                                                    }
+                                                                </span>
+                                                            </li>
+                                                            <li className="flex justify-between">
+                                                                Last Name:{' '}
+                                                                <span className="text-left font-bold">
+                                                                    {
+                                                                        row.original
+                                                                            .customer
+                                                                            .last_name
+                                                                    }
+                                                                </span>
+                                                            </li>
+                                                            <li className="flex justify-between">
+                                                                Email:{' '}
+                                                                <span className="text-left  font-bold">
+                                                                    {
+                                                                        row.original
+                                                                            .customer
+                                                                            .email
+                                                                    }
+                                                                </span>
+                                                            </li>
+                                                            <li className="flex justify-between">
+                                                                Phone:{' '}
+                                                                <span className="text-left  font-bold">
+                                                                    {
+                                                                        row.original
+                                                                            .customer
+                                                                            .phone
+                                                                    }
+                                                                </span>
+                                                            </li>
+                                                        </ul>
+                                                    </div>
+                                                    <div className="md:col-span-full">
+                                                        <p className="font-semibold text-lg mb-4">
+                                                            Square Order Details
+                                                        </p>
+                                                        {!row.original.square_data ? (
+                                                            <p>
+                                                                Sync this order with
+                                                                Square to view orders
+                                                                details provided by
+                                                                Square
+                                                            </p>
+                                                        ) : (
+                                                            <div className="flex justify-start gap-20 items-start">
+                                                                <div>
+                                                                    <p className="text-base font-semibold">
+                                                                        Order details:
+                                                                    </p>
+                                                                    <p>
+                                                                        Order ID:{' '}
+                                                                        <span className="font-semibold">
+                                                                            {
+                                                                                getValueFromJson(
+                                                                                    row
+                                                                                        .original
+                                                                                        .square_data
+                                                                                )[
+                                                                                'order'
+                                                                                ][
+                                                                                'data'
+                                                                                ][
+                                                                                'order'
+                                                                                ][
+                                                                                'id'
+                                                                                ]
+                                                                            }
+                                                                        </span>
+                                                                    </p>
+                                                                    <p>
+                                                                        Ticket name:{' '}
+                                                                        <span className="font-semibold">
+                                                                            {
+                                                                                getValueFromJson(
+                                                                                    row
+                                                                                        .original
+                                                                                        .square_data
+                                                                                )[
+                                                                                'order'
+                                                                                ][
+                                                                                'data'
+                                                                                ][
+                                                                                'order'
+                                                                                ][
+                                                                                'ticket_name'
+                                                                                ]
+                                                                            }
+                                                                        </span>
+                                                                    </p>
+                                                                    <a
+                                                                        href={`https://squareup.com/dashboard/orders/overview/${getValueFromJson(
                                                                             row
                                                                                 .original
                                                                                 .square_data
                                                                         )[
-                                                                        'payment'
+                                                                            'order'
                                                                         ]['data'][
-                                                                        'payment'
-                                                                        ][
-                                                                        'receipt_url'
-                                                                        ]
-                                                                    }
-                                                                    target="_blank"
-                                                                    className="text-sky-500"
-                                                                >
-                                                                    View receipt
-                                                                </a>
+                                                                            'order'
+                                                                        ]['id']
+                                                                            }`}
+                                                                        target="_blank"
+                                                                        className="text-sky-500"
+                                                                    >
+                                                                        View order
+                                                                    </a>
+                                                                </div>
+                                                                <div>
+                                                                    <p className="text-base font-semibold">
+                                                                        Payment Details:
+                                                                    </p>
+                                                                    <p>
+                                                                        Payment ID:{' '}
+                                                                        <span className="font-semibold">
+                                                                            {
+                                                                                getValueFromJson(
+                                                                                    row
+                                                                                        .original
+                                                                                        .square_data
+                                                                                )[
+                                                                                'payment'
+                                                                                ][
+                                                                                'data'
+                                                                                ][
+                                                                                'payment'
+                                                                                ][
+                                                                                'id'
+                                                                                ]
+                                                                            }
+                                                                        </span>
+                                                                    </p>
+                                                                    <p>
+                                                                        Receipt Number:{' '}
+                                                                        <span className="font-semibold">
+                                                                            {
+                                                                                getValueFromJson(
+                                                                                    row
+                                                                                        .original
+                                                                                        .square_data
+                                                                                )[
+                                                                                'payment'
+                                                                                ][
+                                                                                'data'
+                                                                                ][
+                                                                                'payment'
+                                                                                ][
+                                                                                'receipt_number'
+                                                                                ]
+                                                                            }
+                                                                        </span>
+                                                                    </p>
+                                                                    <a
+                                                                        href={
+                                                                            getValueFromJson(
+                                                                                row
+                                                                                    .original
+                                                                                    .square_data
+                                                                            )[
+                                                                            'payment'
+                                                                            ]['data'][
+                                                                            'payment'
+                                                                            ][
+                                                                            'receipt_url'
+                                                                            ]
+                                                                        }
+                                                                        target="_blank"
+                                                                        className="text-sky-500"
+                                                                    >
+                                                                        View receipt
+                                                                    </a>
+                                                                </div>
                                                             </div>
-                                                        </div>
-                                                    )}
+                                                        )}
+                                                    </div>
                                                 </div>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                )}
-                            </Fragment>
-                        ))}
-                    </tbody>
-                </table>
-                <hr />
-                <div className="py-4">
-                    <PaginationControls table={table} />
-                </div></>}
+                                            </td>
+                                        </tr>
+                                    )}
 
+
+                                </Fragment>
+                            )
+                        }
+                    })}
+                </tbody>
+            </table>
+            <hr />
+            <div className="py-4">
+                <PaginationControls table={table} />
+            </div>
         </>
     );
 }

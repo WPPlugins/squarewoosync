@@ -85,11 +85,13 @@ class OrdersController extends RESTController
             // Retrieve or create Square customer ID
             $square_customer_id = $this->getOrCreateSquareCustomer($order, $square);
 
-            if (!$square_customer_id) {
-                $logger->log('error', 'Square Orders error: ' . 'Unable to create or retrieve Square Customer');
-                return new WP_REST_Response(['error' => 'Unable to create or retrieve Square Customer'], 501);
-            }
 
+            if (isset($square_customer_id['error'])) {
+                $logger->log('error', 'Square Orders error: ' .  $square_customer_id['error']);
+                // Return the detailed error message in the response
+                return new WP_REST_Response(['error' =>  $square_customer_id['error']], 400);
+            }          
+            
             // Prepare order data for Square
             $order_data = $this->prepareSquareOrderData($order, $square_customer_id);
             $response = $this->createOrderInSquare($order_data, $square);
@@ -191,7 +193,7 @@ class OrdersController extends RESTController
         }
     
         // Handle cases where customer creation failed
-        return null;
+        return $create_customer_result;
     }
     
 
@@ -297,15 +299,18 @@ class OrdersController extends RESTController
     {
         // Initialize the base structure with potentially always available data
         $customerData = [
-            "address" => [],
+            "address" => [], // Ensures the address is structured correctly
         ];
 
         // Define a helper function to safely add data if not empty
         $addIfNotEmpty = function ($key, $value) use (&$customerData) {
             if (!empty($value)) {
-                // Assuming address details are deeply nested
+                // Check if the key is related to the address
                 if (strpos($key, 'address_') === 0) { // Address-related key
-                    $adjustedKey = str_replace('address_', '', $key); // Adjust key for address array
+                    // Remove the first occurrence of 'address_' from the key
+                    // This is done by replacing 'address_' with '', but only for the first occurrence
+                    $adjustedKey = preg_replace('/^address_/', '', $key, 1);
+                    // Add to the 'address' array with the correctly formatted key
                     $customerData['address'][$adjustedKey] = $value;
                 } else {
                     $customerData[$key] = $value;
@@ -313,7 +318,7 @@ class OrdersController extends RESTController
             }
         };
 
-        // Add address details
+        // Add address details with correct key formatting
         $addIfNotEmpty('address_address_line_1', $order->get_billing_address_1());
         $addIfNotEmpty('address_address_line_2', $order->get_billing_address_2());
         $addIfNotEmpty('address_country', $order->get_billing_country());
@@ -332,6 +337,7 @@ class OrdersController extends RESTController
 
         return $customerData;
     }
+
 
 
     protected function mapOrderStatus(string $status): string
