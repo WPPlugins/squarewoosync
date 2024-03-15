@@ -609,46 +609,23 @@ function Table({ data }) {
                                                             Customer Details
                                                         </p>
                                                         <ul className="divide-y divide-slate-100">
-                                                            <li className="flex justify-between">
-                                                                First Name:{' '}
-                                                                <span className="text-left  font-bold">
-                                                                    {
-                                                                        row.original
-                                                                            .customer
-                                                                            .first_name
-                                                                    }
-                                                                </span>
-                                                            </li>
-                                                            <li className="flex justify-between">
-                                                                Last Name:{' '}
-                                                                <span className="text-left font-bold">
-                                                                    {
-                                                                        row.original
-                                                                            .customer
-                                                                            .last_name
-                                                                    }
-                                                                </span>
-                                                            </li>
-                                                            <li className="flex justify-between">
-                                                                Email:{' '}
-                                                                <span className="text-left  font-bold">
-                                                                    {
-                                                                        row.original
-                                                                            .customer
-                                                                            .email
-                                                                    }
-                                                                </span>
-                                                            </li>
-                                                            <li className="flex justify-between">
-                                                                Phone:{' '}
-                                                                <span className="text-left  font-bold">
-                                                                    {
-                                                                        row.original
-                                                                            .customer
-                                                                            .phone
-                                                                    }
-                                                                </span>
-                                                            </li>
+                                                            {
+                                                                row.original
+                                                                    .customer && Object.keys(row.original
+                                                                        .customer).length > 0 ? Object.keys(row.original
+                                                                            .customer).map(key => {
+                                                                                return (
+                                                                                    <>
+                                                                                        {row.original.customer[key] && (
+                                                                                            <li key={row.original.customer[key]} className="grid grid-cols-2">
+                                                                                                <span className='capitalize'>{key.replace('_', ' ')}:</span>{' '}
+                                                                                                <span className="text-left font-bold">{row.original.customer[key]}</span>
+                                                                                            </li>
+                                                                                        )}
+                                                                                    </>
+                                                                                )
+                                                                            }) : (<p>Guest Customer</p>)
+                                                            }
                                                         </ul>
                                                     </div>
                                                     <div className="md:col-span-full">

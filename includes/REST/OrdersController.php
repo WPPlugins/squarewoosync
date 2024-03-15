@@ -333,7 +333,6 @@ class OrdersController extends RESTController
         $addIfNotEmpty('email_address', $order->get_billing_email());
         $addIfNotEmpty('family_name', $order->get_billing_last_name());
         $addIfNotEmpty('given_name', $order->get_billing_first_name());
-        $addIfNotEmpty('phone_number', $order->get_billing_phone());
 
         return $customerData;
     }
@@ -501,7 +500,6 @@ class OrdersController extends RESTController
                             'last_name' => $order->get_shipping_last_name(), // Adjust if needed
                         ],
                         'display_name' => $order->get_formatted_billing_full_name(),
-                        'phone_number' => $order->get_billing_phone(), // Adjust if needed
                         'email_address' => $order->get_billing_email(), // Adjust if needed
                     ],
                     'carrier' => '', // Optionally specify
@@ -569,7 +567,7 @@ class OrdersController extends RESTController
                 $customer_data = [
                     'id' => $customer_id,
                     'email' => $order->get_billing_email(),
-                    'phone' => $order->get_billing_phone(),
+                    'company' => $order->get_billing_company(),
                     'first_name' => $order->get_billing_first_name(),
                     'last_name' => $order->get_billing_last_name(),
                     // Include additional customer details as necessary
