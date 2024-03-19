@@ -49,7 +49,7 @@ const SquareWoo = ( { settings, updateSettings, settingsLoading } ) => {
 				Automatic Syncing
 				<a
 					className="pro-badge"
-					href="https://squarewoosync.com"
+					href="https://sync.pixeldev.com.au"
 					target="_blank"
 				>
 					PRO ONLY
@@ -62,7 +62,7 @@ const SquareWoo = ( { settings, updateSettings, settingsLoading } ) => {
 					Streamline your product management with ease.
 					<br></br>
 					<a
-						href="https://squarewoosync.com/documentation#import-data"
+						href="https://sync.pixeldev.com.au/documentation#import-data"
 						className="underline text-sky-500"
 						target="_blank"
 					>

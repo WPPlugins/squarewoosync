@@ -1,10 +1,10 @@
 === SquareSync for Woocommerce ===
-Contributors: squarewoosync
-Tags: square,inventory sync,woocommerce,square import, square woocommerce sync
+Contributors: pixeldevsau
+Tags: square,inventory sync,woocommerce,square sync,square import
 Requires at least: 5.4
 Tested up to: 6.4
 Requires PHP: 7.4
-Stable tag: 2.0.6
+Stable tag: 2.0.7
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -32,7 +32,7 @@ https://www.youtube.com/watch?v=naJViIvM0Dc
 
 
 ## Documentation: 
-For more information on installation and setup visit our [Documentation](https://squarewoosync.com/documentation/)
+For more information on installation and setup visit our [Documentation](https://sync.pixeldev.com.au/documentation/)
 
 
 ## SquareWooSync PRO Features:
@@ -47,7 +47,7 @@ For more information on installation and setup visit our [Documentation](https:/
 
 - **Dedicated Customer Support:** Our support team is always ready to assist you with any questions or issues, ensuring a smooth and hassle-free experience.
 
-Learn more at [squarewoosync.com](https://squarewoosync.com/)
+Learn more at [sync.pixeldev.com.au](https://sync.pixeldev.com.au/)
 
 
 ## Why SquareWooSync?
@@ -80,7 +80,7 @@ Square's Privacy Policy: [View Policy](https://squareup.com/au/en/legal/general/
 Yes, our Dynamic Data Import feature allows you to select exactly which data points you want to synchronize, such as pricing, stock levels, and product descriptions.
 
 = How does the real-time syncing work? (PRO ONLY) =
-Only our [SquareWooSync PRO](https://squarewoosync.com/) plugin supports real-time syncing. Real-time syncing in our PRO version ensures that inventory, orders, and transaction changes in Square are immediately reflected in WooCommerce and vice versa.
+Only our [SquareWooSync PRO](https://sync.pixeldev.com.au/) plugin supports real-time syncing. Real-time syncing in our PRO version ensures that inventory, orders, and transaction changes in Square are immediately reflected in WooCommerce and vice versa.
 
 = Can I manually sync data? =
 Yes! You can manually sync data between Square and WooCommerce and vice versa. Choose from all data fields or select a few; it's up to you!
@@ -89,7 +89,7 @@ Yes! You can manually sync data between Square and WooCommerce and vice versa. C
 Our pro version of the plugin supports various product variations, so you can manage complex inventories with ease.
 
 = Can I import images and categories? (PRO ONLY) =
-Only our [SquareWooSync PRO](https://squarewoosync.com/) plugin includes a smart image import feature that ensures no duplicate images are imported, streamlining your visual management. Additionally, it supports the import of categories, maintaining hierarchical structures for efficient organization and navigation.
+Only our [SquareWooSync PRO](https://sync.pixeldev.com.au/) plugin includes a smart image import feature that ensures no duplicate images are imported, streamlining your visual management. Additionally, it supports the import of categories, maintaining hierarchical structures for efficient organization and navigation.
 
 = What kind of customer support do you offer?  =
 We provide dedicated customer support for any questions or issues you may encounter. Our team is committed to helping you make the most out of our plugin.
@@ -102,6 +102,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 2.0.7 =
+* Changed plugin ownership
+
 = 2.0.6 =
 * Remove phone numbers from Order sync due to Square limitation on international phone numbers
 

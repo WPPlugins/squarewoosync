@@ -12,7 +12,7 @@ const Webhook = () => {
 				</h3>
 				<a
 					className="pro-badge !relative"
-					href="https://squarewoosync.com"
+					href="https://sync.pixeldev.com.au"
 					target="_blank"
 				>
 					PRO ONLY
@@ -27,7 +27,7 @@ const Webhook = () => {
 					following documentation on how to do this:
 					<br></br>
 					<a
-						href="https://squarewoosync.com/documentation#webhook"
+						href="https://sync.pixeldev.com.au/documentation#webhook"
 						target="_blank"
 						className="underline text-sky-500"
 					>
@@ -41,7 +41,7 @@ const Webhook = () => {
 					id="webhookURL"
 					name="webhookURL"
 					className="!select-none block disabled:text-gray-700 w-full !rounded-lg !border-0 !py-1.5 text-gray-900 !ring-1 !ring-inset !ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-sky-600 sm:text-sm !px-4 !leading-6 pointer-events-none"
-					value={ `https://squarewoosync.com/wp-json/sws/v1` }
+					value={ `https://sync.pixeldev.com.au/wp-json/sws/v1` }
 				/>
 				<button
 					type="button"

@@ -117,7 +117,7 @@ export const StepOne = ( {
 						Image
 						<a
 							className="pro-badge !relative"
-							href="https://squarewoosync.com"
+							href="https://sync.pixeldev.com.au"
 							target="_blank"
 						>
 							PRO
@@ -137,7 +137,7 @@ export const StepOne = ( {
 						Categories{ ' ' }
 						<a
 							className="pro-badge !relative"
-							href="https://squarewoosync.com"
+							href="https://sync.pixeldev.com.au"
 							target="_blank"
 						>
 							PRO

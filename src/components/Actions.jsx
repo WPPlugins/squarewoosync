@@ -185,7 +185,7 @@ export default function Actions() {
 					</svg>
 					<h2 className="mt-4  text-base text-slate-900 ">
 						<a
-							href="https://squarewoosync.com/documentation"
+							href="https://sync.pixeldev.com.au/documentation"
 							target="_blank"
 						>
 							<span className="absolute -inset-px rounded-xl"></span>
@@ -264,7 +264,7 @@ export default function Actions() {
 					</svg>
 					<h2 className="mt-4  text-base text-slate-900 ">
 						<a
-							href="https://squarewoosync.com/documentation#import-data"
+							href="https://sync.pixeldev.com.au/documentation#import-data"
 							target="_blank"
 						>
 							<span className="absolute -inset-px rounded-xl"></span>

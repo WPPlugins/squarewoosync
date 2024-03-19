@@ -2,14 +2,14 @@
 
 /**
  * Plugin Name:     SquareSync for Woocommerce
- * Plugin URI:      https://squarewoosync.com
+ * Plugin URI:      https://sync.pixeldev.com.au
  * Description:     Effortlessly sync Square and WooCommerce and focus on what matters most – growing your business.
  * Author:          SquareWooSync
  * Text Domain:     squarewoosync
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         2.0.6
+ * Version:         2.0.7
  * Requires at least: 5.4
  * Requires PHP:      7.4
  *
@@ -34,7 +34,7 @@ final class SquareWooSync
      *
      * @var string
      */
-    const VERSION = '2.0.6';
+    const VERSION = '2.0.7';
 
     /**
      * Plugin slug.
@@ -334,8 +334,8 @@ final class SquareWooSync
     public function plugin_action_links($links)
     {
         $links[] = '<a href="' . admin_url('admin.php?page=squarewoosync#/settings/general') . '">' . __('Settings', 'squarewoosync') . '</a>';
-        $links[] = '<a href="https://squarewoosync.com/documentation" target="_blank">' . __('Documentation', 'squarewoosync') . '</a>';
-        $links[] = '<a href="https://squarewoosync.com" target="_blank" style="color: #008002; font-weight: 700;">' . __('Go PRO', 'squarewoosync') . '</a>';
+        $links[] = '<a href="https://sync.pixeldev.com.au/documentation" target="_blank">' . __('Documentation', 'squarewoosync') . '</a>';
+        $links[] = '<a href="https://sync.pixeldev.com.au" target="_blank" style="color: #008002; font-weight: 700;">' . __('Go PRO', 'squarewoosync') . '</a>';
 
         return $links;
     }
