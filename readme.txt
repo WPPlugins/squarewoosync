@@ -4,14 +4,14 @@ Tags: square,inventory sync,woocommerce,square sync,square import
 Requires at least: 5.4
 Tested up to: 6.4
 Requires PHP: 7.4
-Stable tag: 2.0.8
+Stable tag: 2.0.9
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
 Effortlessly sync Square and WooCommerce and focus on what matters most – growing your business.
 
 == Description ==
-**SquareWooSync** is your comprehensive solution for managing inventory, orders, and transactions between your WooCommerce and Square stores. Designed to streamline operations and enhance efficiency, SquareWooSync ensures that your inventory, orders, and financial data are perfectly aligned, allowing you to concentrate on expanding your business. With features like intuitive syncing and real-time updates for PRO users, we guarantee accuracy, satisfaction, and a seamless shopping experience for your customers.
+**SquareSync for Woocommerce by Pixeldev** is your comprehensive solution for managing inventory, orders, and transactions between your WooCommerce and Square stores. Designed to streamline operations and enhance efficiency, SquareSync for Woocommerce ensures that your inventory, orders, and financial data are perfectly aligned, allowing you to concentrate on expanding your business. With features like intuitive syncing and real-time updates for PRO users, we guarantee accuracy, satisfaction, and a seamless shopping experience for your customers.
 
 
 https://www.youtube.com/watch?v=naJViIvM0Dc
@@ -35,7 +35,7 @@ https://www.youtube.com/watch?v=naJViIvM0Dc
 For more information on installation and setup visit our [Documentation](https://sync.pixeldev.com.au/documentation/)
 
 
-## SquareWooSync PRO Features:
+## SquareSync for Woocommerce PRO Features:
 
 - **Real-Time Inventory Updates:** Keep your inventory, orders, and transactions aligned in real-time to prevent overselling and discrepancies.
 
@@ -50,23 +50,23 @@ For more information on installation and setup visit our [Documentation](https:/
 Learn more at [sync.pixeldev.com.au](https://sync.pixeldev.com.au/)
 
 
-## Why SquareWooSync?
+## Why SquareSync for Woocommerce?
 
-- **Boost Productivity:** By automating the inventory syncing process, SquareWooSync frees up your time, allowing you to focus on growing your business rather than managing backend operations.
+- **Boost Productivity:** By automating the inventory syncing process, SquareSync for Woocommerce frees up your time, allowing you to focus on growing your business rather than managing backend operations.
 
 - **Enhance Accuracy:** Reduce human error with automated updates, ensuring your inventory levels are always precise across your online and physical stores.
 
 - **Improve Customer Satisfaction:** With accurate inventory levels, your customers will enjoy a better shopping experience, leading to higher satisfaction and repeat business.
 
 
-SquareWooSync is the ultimate tool for small business owners aiming to enhance their online presence and operational efficiency. It simplifies product management, saving time and minimizing errors. By supporting your business's growth and improving service quality, SquareWooSync helps you stand out in a competitive market.
+SquareSync for Woocommerce is the ultimate tool for small business owners aiming to enhance their online presence and operational efficiency. It simplifies product management, saving time and minimizing errors. By supporting your business's growth and improving service quality, SquareSync for Woocommerce helps you stand out in a competitive market.
 
 == Installation ==
 
-1. Download the squarewoosync plugin from the WordPress repository.
+1. Download the SquareSync for Woocommerce plugin from the WordPress repository.
 2. Upload the plugin to your WordPress site under /wp-content/plugins/ directory.
-3. Navigate to the 'Plugins' menu in WordPress to activate SquareWooSync.
-4. Access the SquareWooSync settings from your admin dashboard to configure the plugin according to your needs.
+3. Navigate to the 'Plugins' menu in WordPress to activate SquareSync for Woocommerce.
+4. Access the SquareSync for Woocommerce settings from your admin dashboard to configure the plugin according to your needs.
 
 == 3rd Party Services ==
 Our plugin seamlessly integrates with [Square](https://squareup.com), a comprehensive payment processing and inventory management platform. This plugin utilizes the Square API to bridge the gap bewteen Woocommerce and Square Inventory, specifically through the endpoint: https://connect.squareup.com/v2. This integration is essential for the plugin to work. 
@@ -80,7 +80,7 @@ Square's Privacy Policy: [View Policy](https://squareup.com/au/en/legal/general/
 Yes, our Dynamic Data Import feature allows you to select exactly which data points you want to synchronize, such as pricing, stock levels, and product descriptions.
 
 = How does the real-time syncing work? (PRO ONLY) =
-Only our [SquareWooSync PRO](https://sync.pixeldev.com.au/) plugin supports real-time syncing. Real-time syncing in our PRO version ensures that inventory, orders, and transaction changes in Square are immediately reflected in WooCommerce and vice versa.
+Only our [SquareSync for Woocommerce PRO](https://sync.pixeldev.com.au/) plugin supports real-time syncing. Real-time syncing in our PRO version ensures that inventory, orders, and transaction changes in Square are immediately reflected in WooCommerce and vice versa.
 
 = Can I manually sync data? =
 Yes! You can manually sync data between Square and WooCommerce and vice versa. Choose from all data fields or select a few; it's up to you!
@@ -89,7 +89,7 @@ Yes! You can manually sync data between Square and WooCommerce and vice versa. C
 Our pro version of the plugin supports various product variations, so you can manage complex inventories with ease.
 
 = Can I import images and categories? (PRO ONLY) =
-Only our [SquareWooSync PRO](https://sync.pixeldev.com.au/) plugin includes a smart image import feature that ensures no duplicate images are imported, streamlining your visual management. Additionally, it supports the import of categories, maintaining hierarchical structures for efficient organization and navigation.
+Only our [SquareSync for Woocommerce PRO](https://sync.pixeldev.com.au/) plugin includes a smart image import feature that ensures no duplicate images are imported, streamlining your visual management. Additionally, it supports the import of categories, maintaining hierarchical structures for efficient organization and navigation.
 
 = What kind of customer support do you offer?  =
 We provide dedicated customer support for any questions or issues you may encounter. Our team is committed to helping you make the most out of our plugin.
@@ -102,6 +102,10 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 2.0.9 =
+* Add blueprint.json
+* Update readme for new plugin name
+
 = 2.0.8 =
 * Update author
 
