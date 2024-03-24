@@ -2,7 +2,7 @@
 
 /**
  * Plugin Name:     SquareSync for Woocommerce
- * Plugin URI:      https://sync.pixeldev.com.au
+ * Plugin URI:      https://squaresyncforwoo.com
  * Description:     Effortlessly sync Square and WooCommerce and focus on what matters most – growing your business.
  * Author:          Pixeldev
  * Author URI:      https://pixeldev.com.au
@@ -335,8 +335,8 @@ final class SquareWooSync
     public function plugin_action_links($links)
     {
         $links[] = '<a href="' . admin_url('admin.php?page=squarewoosync#/settings/general') . '">' . __('Settings', 'squarewoosync') . '</a>';
-        $links[] = '<a href="https://sync.pixeldev.com.au/documentation" target="_blank">' . __('Documentation', 'squarewoosync') . '</a>';
-        $links[] = '<a href="https://sync.pixeldev.com.au" target="_blank" style="color: #008002; font-weight: 700;">' . __('Go PRO', 'squarewoosync') . '</a>';
+        $links[] = '<a href="https://squaresyncforwoo.com/documentation" target="_blank">' . __('Documentation', 'squarewoosync') . '</a>';
+        $links[] = '<a href="https://squaresyncforwoo.com" target="_blank" style="color: #008002; font-weight: 700;">' . __('Go PRO', 'squarewoosync') . '</a>';
 
         return $links;
     }

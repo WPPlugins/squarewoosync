@@ -45,7 +45,7 @@ const SupportItem = ( { icon, title, description } ) => (
 			<p className="text-gray-600">{ description }</p>
 			<p>
 				<a
-					href="https://sync.pixeldev.com.au/#contact"
+					href="https://squaresyncforwoo.com/#contact"
 					target="_blank"
 					className="text-sm font-semibold text-sky-600"
 				>

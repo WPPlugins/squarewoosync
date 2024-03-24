@@ -47,7 +47,7 @@ class Menu
             $submenu[$slug][] = [esc_attr__('Inventory', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/inventory'];
             $submenu[$slug][] = [esc_attr__('Orders', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/orders'];
             $submenu[$slug][] = [esc_attr__('Settings', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/settings/general'];
-            $submenu[$slug][] = [esc_attr__('Go PRO', 'squarewoosync'), $capability, 'https://sync.pixeldev.com.au'];
+            $submenu[$slug][] = [esc_attr__('Go PRO', 'squarewoosync'), $capability, 'https://squaresyncforwoo.com'];
         }
     }
 

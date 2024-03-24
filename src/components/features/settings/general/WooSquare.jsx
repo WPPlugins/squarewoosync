@@ -55,7 +55,7 @@ const WooSquare = ( { settings, updateSettings, settingsLoading } ) => {
 							Sync stock on order processing. Stock/Inventory
 							count is the the sole permitted auto-sync option
 							from Woo to Square.{ ' ' }
-							<a href="https://sync.pixeldev.com.au/documentation#woo-to-square">
+							<a href="https://squaresyncforwoo.com/documentation#woo-to-square">
 								Learn why here
 							</a>
 						</p>

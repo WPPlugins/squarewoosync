@@ -9,7 +9,7 @@ export default function InventoryCron() {
                     Enable or disable syncing products between Square and Woo on a re-occuring interval
                     <br></br>
                     <a
-                        href="https://sync.pixeldev.com.au/documentation#import-data"
+                        href="https://squaresyncforwoo.com/documentation#import-data"
                         className="underline text-sky-500"
                         target="_blank"
                     >

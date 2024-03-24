@@ -199,7 +199,7 @@ export default function Settings() {
 						</h4>
 						<div className="flex items-center gap-x-6 lg:mt-0 lg:flex-shrink-0 relative z-10">
 							<a
-								href="https://sync.pixeldev.com.au"
+								href="https://squaresyncforwoo.com"
 								target="_blank"
 								className="rounded-md bg-white px-3.5 py-2.5 text-sm font-semibold text-black shadow-sm hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white mt-4"
 							>

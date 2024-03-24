@@ -57,7 +57,7 @@ function Layout( { children } ) {
 								<a
 									target="_blank"
 									href={
-										'https://sync.pixeldev.com.au/documentation'
+										'https://squaresyncforwoo.com/documentation'
 									}
 									className={ ( { isActive } ) =>
 										isActive
@@ -73,7 +73,7 @@ function Layout( { children } ) {
 				</div>
 				<div className="flex items-center justify-end">
 					<a
-						href="https://sync.pixeldev.com.au"
+						href="https://squaresyncforwoo.com"
 						target="_blank"
 						className=" h-full bg-sky-400 flex justify-center items-center w-40 text-white font-bold"
 					>

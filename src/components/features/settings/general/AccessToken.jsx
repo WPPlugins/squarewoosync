@@ -159,7 +159,7 @@ export default function AccessToken({
           Read the following documentation on how to create a square access
           token: <br></br>
           <a
-            href="https://sync.pixeldev.com.au/documentation#access-token"
+            href="https://squaresyncforwoo.com/documentation#access-token"
             target="_blank"
             className="underline text-sky-500"
           >
