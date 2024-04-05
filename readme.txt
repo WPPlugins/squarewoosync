@@ -1,20 +1,20 @@
-=== SquareSync for Woocommerce ===
+=== Square Sync for Woocommerce ===
 Contributors: pixeldevsau
-Tags: square,inventory sync,woocommerce,square sync,square import
+Tags: square,inventory sync,woocommerce,woocommerce square,square import
 Requires at least: 5.4
 Tested up to: 6.4
 Requires PHP: 7.4
-Stable tag: 2.0.10
+Stable tag: 2.0.11
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Effortlessly sync Square and WooCommerce and focus on what matters most – growing your business.
+Sync Products, Variable Products, Categories, Images, Descriptions, Stocks levels, Orders, Transactions and Customers between Square and Woocommerce. 
 
 == Description ==
-**SquareSync for Woocommerce** is your comprehensive solution for managing inventory, orders, and transactions between your WooCommerce and Square stores. Designed to streamline operations and enhance efficiency, SquareSync for Woocommerce ensures that your inventory, orders, and financial data are perfectly aligned, allowing you to concentrate on expanding your business. With features like intuitive syncing and real-time updates for PRO users, we guarantee accuracy, satisfaction, and a seamless shopping experience for your customers.
+**Square Sync for Woocommerce** is your comprehensive solution for managing inventory, orders, and transactions between your WooCommerce and Square stores. Designed to streamline operations and enhance efficiency, SquareSync for Woocommerce ensures that your inventory, orders, and financial data are perfectly aligned, allowing you to concentrate on expanding your business. With features like intuitive syncing and real-time updates for PRO users, we guarantee accuracy, satisfaction, and a seamless shopping experience for your customers.
 
 
-https://www.youtube.com/watch?v=naJViIvM0Dc
+https://www.youtube.com/watch?v=w-Q0WcPuu8k
 
 ## Key Features:
 
@@ -38,6 +38,8 @@ For more information on installation and setup visit our [Documentation](https:/
 ## SquareSync for Woocommerce PRO Features:
 
 - **Real-Time Inventory Updates:** Keep your inventory, orders, and transactions aligned in real-time to prevent overselling and discrepancies.
+
+- **Update Scheduler:** Keep your data updated on a re-occuring interval. Choose your data, your update frequency, your primary source and let SquareSync for Woocommerce handle the rest.
 
 - **Support for Product Variations:** Import images without duplicates, maintaining a clean and organized product catalog.
 
@@ -102,6 +104,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 2.0.11 = 
+* HOTFIX: woo to square sync
+
 = 2.0.10 = 
 * Update website urls
 

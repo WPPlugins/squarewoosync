@@ -268,6 +268,7 @@ class SquareHelper
         ]);
     }
 
+
     /**
      * Updates the variations in the Square product data.
      *
@@ -279,7 +280,7 @@ class SquareHelper
         if (isset($square_data['type']) && $square_data['type'] === 'ITEM') {
             $this->update_variable_product_variations($square_data['item_data']['variations'], $woo_data['variations'], $data_to_import);
         } else {
-            $this->update_variable_product_variations(array($square_data), $woo_data['variations'], $data_to_import);
+            $this->update_variable_product_variations($square_data, $woo_data['variations'], $data_to_import);
         }
     }
 
@@ -289,7 +290,7 @@ class SquareHelper
      * @param array &$square_variation Variation data from Square.
      * @param array $woo_variation     Variation data from WooCommerce.
      */
-    private function update_simple_product_variation($square_variation, $woo_variation, $data_to_import)
+    private function update_simple_product_variation(&$square_variation, $woo_variation, $data_to_import)
     {
         if (isset($data_to_import['price']) && $data_to_import['price'] === true) {
             $square_variation['item_variation_data']['price_money']['amount'] = floatval($woo_variation['price']) * 100;
@@ -298,6 +299,7 @@ class SquareHelper
             $square_variation['item_variation_data']['sku'] = $woo_variation['sku'];
         }
     }
+
 
     /**
      * Retrieves inventory data for WooCommerce product variations.
