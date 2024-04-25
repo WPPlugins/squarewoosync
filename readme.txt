@@ -4,7 +4,7 @@ Tags: square,inventory sync,woocommerce,woocommerce square,square import
 Requires at least: 5.4
 Tested up to: 6.4
 Requires PHP: 7.4
-Stable tag: 2.0.11
+Stable tag: 2.0.12
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -104,6 +104,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 2.0.12 = 
+* HOTFIX: Orders sync - incorrect location id
+
 = 2.0.11 = 
 * HOTFIX: woo to square sync
 
