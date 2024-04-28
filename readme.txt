@@ -2,33 +2,33 @@
 Contributors: pixeldevsau
 Tags: square,inventory sync,woocommerce,woocommerce square,square import
 Requires at least: 5.4
-Tested up to: 6.4
+Tested up to: 6.5
 Requires PHP: 7.4
-Stable tag: 2.0.12
+Stable tag: 2.0.13
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Sync Products, Variable Products, Categories, Images, Descriptions, Stocks levels, Orders, Transactions and Customers between Square and Woocommerce. 
+Effortlessly sync your WooCommerce and Square data with the Square Sync for WooCommerce plugin. Enhance your store's efficiency with seamless product, order, and inventory synchronization.
 
 == Description ==
-**Square Sync for Woocommerce** is your comprehensive solution for managing inventory, orders, and transactions between your WooCommerce and Square stores. Designed to streamline operations and enhance efficiency, SquareSync for Woocommerce ensures that your inventory, orders, and financial data are perfectly aligned, allowing you to concentrate on expanding your business. With features like intuitive syncing and real-time updates for PRO users, we guarantee accuracy, satisfaction, and a seamless shopping experience for your customers.
+**Square Sync for Woocommerce** serves as your comprehensive tool for managing inventory, orders, and transactions between your WooCommerce and Square setups. This plugin is designed to streamline your operations, enhance efficiency, and ensure your sales channels are perfectly aligned. With features aimed at simplicity and real-time updates for PRO users, it guarantees a seamless and accurate shopping experience for your customers.
 
 
 https://www.youtube.com/watch?v=w-Q0WcPuu8k
 
 ## Key Features:
 
-- **Smart Import from Square:** Easily imports products from Square, simplifying inventory management.
+- **Smart Import from Square:** Simplify your inventory management by easily importing products from Square into WooCommerce.
 
-- **One-Click Sync:** Instantly synchronize your WooCommerce and Square inventory, orders, and transactions with a single click.
+- **One-Click Sync:**  With just a single click, synchronize your WooCommerce and Square inventories, orders, and transactions.
 
-- **Woocommerce to Square:** Keep your Woocommerce product data, including orders and transactions, synced with Square.
+- **Woocommerce to Square:** Maintain a sync of your WooCommerce product data, including orders and transactions, with Square.
 
-- **Dynamic Data Control:** Choose specific details such as pricing, stock levels, product descriptions, and more to sync.
+- **Dynamic Data Control:** Selectively sync product details such as pricing, stock levels, and descriptions.
 
 - **User-Friendly Interface:** Designed for ease of use, requiring no technical expertise.
 
-- **Comprehensive Order and Transaction Syncing:** Automatically synchronize orders and transactions between Woocommerce and Square, ensuring accurate and up-to-date financial records.
+- **Comprehensive Order and Transaction Syncing:** Ensure your financial records are accurate and up-to-date by automatically syncing orders and transactions between WooCommerce and Square.
 
 
 ## Documentation: 
@@ -45,9 +45,14 @@ For more information on installation and setup visit our [Documentation](https:/
 
 - **Advanced Image Import:** Easily enhance your product catalog with our image import feature. No duplicate images.
 
+- **Export to Square:** Export existiing Woocommerce products to Square, perfect for existing Woocommerce Stores.
+
 - **Hierarchical Category Import:**  Effortlessly organize your products by mirroring your Square inventory structure on your WooCommerce site.
 
 - **Dedicated Customer Support:** Our support team is always ready to assist you with any questions or issues, ensuring a smooth and hassle-free experience.
+
+- **Square Loyalty Program (Coming Soon):** Enable customers to earn and redeem points seamlessly across purchases.
+
 
 Learn more at [squaresyncforwoo.com](https://squaresyncforwoo.com/)
 
@@ -104,6 +109,10 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 2.0.13 = 
+* Tested updated 6.5.2
+* Update readme for new Pro Features
+
 = 2.0.12 = 
 * HOTFIX: Orders sync - incorrect location id
 

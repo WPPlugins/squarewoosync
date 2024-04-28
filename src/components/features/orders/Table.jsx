@@ -417,18 +417,11 @@ function Table({ data }) {
                                                             </a>
                                                             {!row.original
                                                                 .square_data &&
-                                                                row.original.status !==
-                                                                'pending' &&
-                                                                row.original.status !==
-                                                                'cancelled' &&
-                                                                row.original.status !==
-                                                                'draft' &&
-                                                                row.original.status !==
-                                                                'on-hold' &&
-                                                                row.original.status !==
-                                                                'refunded' &&
-                                                                row.original.status !==
-                                                                'failed' && (
+                                                                row.original.status ===
+                                                                'processing' ||
+                                                                row.original.status ===
+                                                                'completed' &&
+                                                                (
                                                                     <button
                                                                         type="button"
                                                                         onClick={() =>

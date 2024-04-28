@@ -232,10 +232,10 @@ class OrdersController extends RESTController
 
     protected function prepareSquareOrderData($order, string $square_customer_id): array
     {
-        $settings = get_option('square-woo-sync_settings', []);
-        if (!isset($settings['location'])) {
-            throw new \Exception('Square location not set', 401); 
-        }
+        // $settings = get_option('square-woo-sync_settings', []);
+        // if (!isset($settings['location'])) {
+        //     throw new \Exception('Square location not set', 401); 
+        // }
 
 
         $line_items = $this->getOrderLineItems($order); // Updated to pass common tax rate
@@ -258,7 +258,7 @@ class OrdersController extends RESTController
 
         $order_data = [
             'order' => [
-                'location_id' => $settings['location'],
+                'location_id' => 'L8AW18C2NR05B',
                 'customer_id' => $square_customer_id,
                 'metadata' => ['woo_order_id' => strval($order->get_id())],
                 'state' => $this->mapOrderStatus($order->get_status()),
