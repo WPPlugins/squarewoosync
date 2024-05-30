@@ -1,16 +1,17 @@
 <?php
 
 /**
- * Plugin Name:     SquareSync for Woocommerce
+ * Plugin Name:     Square Sync for Woocommerce
+ * Requires Plugins: woocommerce
  * Plugin URI:      https://squaresyncforwoo.com
- * Description:     Effortlessly sync Square and WooCommerce and focus on what matters most – growing your business.
+ * Description:     Easily Sync your WooCommerce and Square data in real-time with the Square Sync for WooCommerce. Stock, titles, descriptions, orders and more. 
  * Author:          Pixeldev
  * Author URI:      https://pixeldev.com.au
  * Text Domain:     squarewoosync
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         2.0.14
+ * Version:         2.0.15
  * Requires at least: 5.4
  * Requires PHP:      7.4
  *
@@ -35,7 +36,7 @@ final class SquareWooSync
      *
      * @var string
      */
-    const VERSION = '2.0.14';
+    const VERSION = '2.0.15';
 
     /**
      * Plugin slug.
