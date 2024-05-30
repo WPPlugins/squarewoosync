@@ -4,17 +4,17 @@ Tags: square,inventory sync,woocommerce,woocommerce square,square import
 Requires at least: 5.4
 Tested up to: 6.5
 Requires PHP: 7.4
-Stable tag: 2.0.13
+Stable tag: 2.0.14
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Effortlessly sync your WooCommerce and Square data with the Square Sync for WooCommerce plugin. Enhance your store's efficiency with seamless product, order, and inventory synchronization.
+Easily Sync your WooCommerce and Square data in real-time with the Square Sync for WooCommerce. Stock, titles, descriptions, orders and more. 
 
 == Description ==
 **Square Sync for Woocommerce** serves as your comprehensive tool for managing inventory, orders, and transactions between your WooCommerce and Square setups. This plugin is designed to streamline your operations, enhance efficiency, and ensure your sales channels are perfectly aligned. With features aimed at simplicity and real-time updates for PRO users, it guarantees a seamless and accurate shopping experience for your customers.
 
 
-https://www.youtube.com/watch?v=w-Q0WcPuu8k
+https://www.youtube.com/watch?v=Ja_6UBHnDXk
 
 ## Key Features:
 
@@ -40,6 +40,10 @@ For more information on installation and setup visit our [Documentation](https:/
 - **Real-Time Inventory Updates:** Keep your inventory, orders, and transactions aligned in real-time to prevent overselling and discrepancies.
 
 - **Update Scheduler:** Keep your data updated on a re-occuring interval. Choose your data, your update frequency, your primary source and let SquareSync for Woocommerce handle the rest.
+
+- **Product Matcher:** Match your existing Woocommerce Products to Square Items for syncing purposes.
+
+- **Auto Product Creator:** Automatically create Square Items when you create Woocommerce Products
 
 - **Support for Product Variations:** Import images without duplicates, maintaining a clean and organized product catalog.
 
@@ -109,6 +113,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 2.0.14 = 
+* Payments API - fixing locations data
+
 = 2.0.13 = 
 * Tested updated 6.5.2
 * Update readme for new Pro Features

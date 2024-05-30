@@ -138,7 +138,8 @@ class OrdersController extends RESTController
 
     protected function payForOrder(array $order_data, $square): array
     {
-
+        $settings = get_option('square-woo-sync_settings', []);
+        $location = isset($settings['location']) ? $settings['location'] : null;
         // The endpoint for creating an order in Square
         $endpoint = '/payments';
 
@@ -148,6 +149,7 @@ class OrdersController extends RESTController
             'amount' => (int)$order_data['total_money']['amount'], // Ensure this is an integer in the smallest currency unit
             'currency' => $order_data['total_money']['currency'], // e.g., 'USD'
         ];
+        $payment_data['location_id'] = $location;
         $payment_data['source_id'] = 'EXTERNAL'; // Make sure this is appropriate for your payment method
         $payment_data['order_id'] = $order_data['id'];
         $payment_data['external_details'] = ['source' => 'Website Order', 'type' => 'OTHER'];
@@ -232,10 +234,10 @@ class OrdersController extends RESTController
 
     protected function prepareSquareOrderData($order, string $square_customer_id): array
     {
-        // $settings = get_option('square-woo-sync_settings', []);
-        // if (!isset($settings['location'])) {
-        //     throw new \Exception('Square location not set', 401); 
-        // }
+        $settings = get_option('square-woo-sync_settings', []);
+        if (!isset($settings['location'])) {
+            throw new \Exception('Square location not set', 401); 
+        }
 
 
         $line_items = $this->getOrderLineItems($order); // Updated to pass common tax rate
@@ -258,7 +260,7 @@ class OrdersController extends RESTController
 
         $order_data = [
             'order' => [
-                'location_id' => 'L8AW18C2NR05B',
+                'location_id' => $settings['location'],
                 'customer_id' => $square_customer_id,
                 'metadata' => ['woo_order_id' => strval($order->get_id())],
                 'state' => $this->mapOrderStatus($order->get_status()),
