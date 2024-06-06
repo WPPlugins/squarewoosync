@@ -4,11 +4,11 @@ Tags: square,inventory sync,woocommerce,woocommerce square,square import
 Requires at least: 5.4
 Tested up to: 6.5
 Requires PHP: 7.4
-Stable tag: 2.0.15
+Stable tag: 2.0.16
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Easily Sync your WooCommerce and Square data in real-time with Square Sync for WooCommerce. Keep a live sync of stock, titles, descriptions, orders and more.
+Easily Sync your WooCommerce and Square data in real-time with Square Sync for WooCommerce.
 
 == Description ==
 **Square Sync for Woocommerce** serves as your comprehensive tool for managing inventory, orders, and transactions between your WooCommerce and Square setups. This plugin is designed to streamline your operations, enhance efficiency, and ensure your sales channels are perfectly aligned. With features aimed at simplicity and real-time updates for PRO users, it guarantees a seamless and accurate shopping experience for your customers.
@@ -113,6 +113,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 2.0.16 = 
+* Orders - Fix guest customer syncing
+
 = 2.0.15 = 
 * Update plugin dependancies
 

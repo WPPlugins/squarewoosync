@@ -60,9 +60,9 @@ function Table({ data }) {
             });
 
             console.log(result)
-            if (result.data.payment && result.data.order) {
+            if (result.data.payment || result.data.order) {
                 toast.update(toastID, {
-                    render: 'Square order and transaction created successfully',
+                    render: 'Created successfully',
                     type: 'success',
                     isLoading: false,
                     autoClose: 2000,
@@ -417,45 +417,37 @@ function Table({ data }) {
                                                             </a>
                                                             {!row.original
                                                                 .square_data &&
-                                                                row.original.status ===
-                                                                'processing' ||
-                                                                row.original.status ===
-                                                                'completed' &&
-                                                                (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            createOrder(
-                                                                                row
-                                                                                    .original
-                                                                                    .id
-                                                                            )
-                                                                        }
-                                                                        className="rounded bg-sky-600 px-2 py-1 text-xs font-semibold text-white border border-sky-600 hover:border-sky-500 shadow-sm hover:bg-sky-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
-                                                                    >
-                                                                        Sync to Square
-                                                                    </button>
-                                                                )}
+                                                                (row.original.status ===
+                                                                    'completed' ||
+                                                                    row.original.status ===
+                                                                    'processing') ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        createOrder(
+                                                                            row
+                                                                                .original
+                                                                                .id
+                                                                        )
+                                                                    }
+                                                                    className="rounded bg-sky-600 px-2 py-1 text-xs font-semibold text-white border border-sky-600 hover:border-sky-500 shadow-sm hover:bg-sky-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                                                                >
+                                                                    Sync to Square
+                                                                </button>
+                                                            ) : <></>}
                                                         </div>
-
-                                                        {(row.original.status ===
-                                                            'pending' ||
-                                                            row.original.status ===
-                                                            'cancelled' ||
-                                                            row.original.status ===
-                                                            'draft' ||
-                                                            row.original.status ===
-                                                            'on-hold' ||
-                                                            row.original.status ===
-                                                            'refunded' ||
-                                                            row.original.status ===
-                                                            'failed') && (
-                                                                <p className="text-center mt-2 mx-auto max-w-xl">
-                                                                    Only completed or
-                                                                    processing orders can be
-                                                                    synced to Square
-                                                                </p>
-                                                            )}
+                                                        {!row.original
+                                                            .square_data &&
+                                                            (row.original.status !==
+                                                                'completed' ||
+                                                                row.original.status !==
+                                                                'processing') ? (
+                                                            <p className="text-center mt-2 mx-auto max-w-xl">
+                                                                Only completed or
+                                                                processing orders can be
+                                                                synced to Square
+                                                            </p>
+                                                        ) : <></>}
                                                     </div>
                                                     <div className="md:col-span-6">
                                                         <p className="font-semibold text-lg mb-4">
@@ -696,68 +688,81 @@ function Table({ data }) {
                                                                     </a>
                                                                 </div>
                                                                 <div>
-                                                                    <p className="text-base font-semibold">
+                                                                    {getValueFromJson(
+                                                                                        row
+                                                                                            .original
+                                                                                            .square_data
+                                                                                    )[
+                                                                                    'payment'
+                                                                                    ] && getValueFromJson(
+                                                                                        row
+                                                                                            .original
+                                                                                            .square_data
+                                                                                    )[
+                                                                                    'payment'
+                                                                                    ]['data'] && <> <p className="text-base font-semibold">
                                                                         Payment Details:
                                                                     </p>
-                                                                    <p>
-                                                                        Payment ID:{' '}
-                                                                        <span className="font-semibold">
-                                                                            {
+                                                                        <p>
+                                                                            Payment ID:{' '}
+                                                                            <span className="font-semibold">
+                                                                                {
+                                                                                    getValueFromJson(
+                                                                                        row
+                                                                                            .original
+                                                                                            .square_data
+                                                                                    )[
+                                                                                    'payment'
+                                                                                    ][
+                                                                                    'data'
+                                                                                    ][
+                                                                                    'payment'
+                                                                                    ][
+                                                                                    'id'
+                                                                                    ]
+                                                                                }
+                                                                            </span>
+                                                                        </p>
+                                                                        <p>
+                                                                            Receipt Number:{' '}
+                                                                            <span className="font-semibold">
+                                                                                {
+                                                                                    getValueFromJson(
+                                                                                        row
+                                                                                            .original
+                                                                                            .square_data
+                                                                                    )[
+                                                                                    'payment'
+                                                                                    ][
+                                                                                    'data'
+                                                                                    ][
+                                                                                    'payment'
+                                                                                    ][
+                                                                                    'receipt_number'
+                                                                                    ]
+                                                                                }
+                                                                            </span>
+                                                                        </p>
+                                                                        <a
+                                                                            href={
                                                                                 getValueFromJson(
                                                                                     row
                                                                                         .original
                                                                                         .square_data
                                                                                 )[
                                                                                 'payment'
-                                                                                ][
-                                                                                'data'
-                                                                                ][
+                                                                                ]['data'][
                                                                                 'payment'
                                                                                 ][
-                                                                                'id'
+                                                                                'receipt_url'
                                                                                 ]
                                                                             }
-                                                                        </span>
-                                                                    </p>
-                                                                    <p>
-                                                                        Receipt Number:{' '}
-                                                                        <span className="font-semibold">
-                                                                            {
-                                                                                getValueFromJson(
-                                                                                    row
-                                                                                        .original
-                                                                                        .square_data
-                                                                                )[
-                                                                                'payment'
-                                                                                ][
-                                                                                'data'
-                                                                                ][
-                                                                                'payment'
-                                                                                ][
-                                                                                'receipt_number'
-                                                                                ]
-                                                                            }
-                                                                        </span>
-                                                                    </p>
-                                                                    <a
-                                                                        href={
-                                                                            getValueFromJson(
-                                                                                row
-                                                                                    .original
-                                                                                    .square_data
-                                                                            )[
-                                                                            'payment'
-                                                                            ]['data'][
-                                                                            'payment'
-                                                                            ][
-                                                                            'receipt_url'
-                                                                            ]
-                                                                        }
-                                                                        target="_blank"
-                                                                        className="text-sky-500"
-                                                                    >
-                                                                        View receipt
-                                                                    </a>
+                                                                            target="_blank"
+                                                                            className="text-sky-500"
+                                                                        >
+                                                                            View receipt
+                                                                        </a></>}
+
                                                                 </div>
                                                             </div>
                                                         )}
