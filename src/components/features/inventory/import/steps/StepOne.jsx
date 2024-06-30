@@ -105,23 +105,17 @@ export const StepOne = ( {
 					</label>
 					<label
 						htmlFor="image"
-						className="flex items-center gap-1 leading-none relative"
+						className="flex items-center gap-1 leading-none"
 					>
 						<input
 							type="checkbox"
 							id="image"
 							className="h-full !m-0"
-							checked={ false }
 							disabled
+							checked={ false }
+							
 						/>
-						Image
-						<a
-							className="pro-badge !relative"
-							href="https://squaresyncforwoo.com"
-							target="_blank"
-						>
-							PRO
-						</a>
+						Image <a class="pro-badge !relative" href="https://squaresyncforwoo.com" target="_blank">PRO</a>
 					</label>
 					<label
 						htmlFor="categories"
@@ -129,20 +123,14 @@ export const StepOne = ( {
 					>
 						<input
 							type="checkbox"
+							disabled
 							id="categories"
 							className="h-full !m-0"
 							checked={ false }
-							disabled
 						/>
-						Categories{ ' ' }
-						<a
-							className="pro-badge !relative"
-							href="https://squaresyncforwoo.com"
-							target="_blank"
-						>
-							PRO
-						</a>
+						Categories <a class="pro-badge !relative" href="https://squaresyncforwoo.com" target="_blank">PRO</a>
 					</label>
+
 				</div>
 			</fieldset>
 			<p>
@@ -153,10 +141,10 @@ export const StepOne = ( {
 				How many products to import in each batch?
 			</h4>
 			<p>
-				Raising the batch size puts more strain on the server,
-				particularly during image imports. Should errors arise, you
-				might want to lower this number to enhance stability or turn off
-				image importing.
+				Increasing the number in each batch places a greater load on the
+				server (especially when import images). If you encounter errors,
+				consider reducing this value for better stability or disabling
+				image import.
 			</p>
 
 			<div className="relative mb-6 mt-3">

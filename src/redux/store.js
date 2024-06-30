@@ -7,13 +7,13 @@ import ordersReducer from './ordersSlice';
 
 const rootReducer = combineReducers( {
 	inventory: inventoryReducer,
-	orders: ordersReducer,
+	orders: ordersReducer
 } );
 
 const persistConfig = {
 	key: 'root',
 	storage,
-	whitelist: [ 'inventory', 'orders' ],
+	whitelist: [ 'inventory' ], // only inventory will be persisted
 };
 
 const persistedReducer = persistReducer( persistConfig, rootReducer );

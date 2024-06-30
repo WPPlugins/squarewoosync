@@ -1,4 +1,4 @@
-import { useEffect, useState } from '@wordpress/element';
+import { useState } from '@wordpress/element';
 import DialogWrapper from '../../../Dialog';
 import { StepController } from './steps/StepController';
 

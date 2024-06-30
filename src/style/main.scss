@@ -1,12 +1,8 @@
-/* Base styles for toplevel_page_squarewoosync */
+/* Base styles for toplevel_page_square-woo-sync */
 .toplevel_page_squarewoosync {
   .wp-menu-image {
     @apply text-white;
   }
-  #screen-meta {
-    @apply px-20 mx-auto hidden;
-  }
-
   #wpbody-content {
     height: 100%;
     @apply bg-gray-100;
@@ -21,31 +17,36 @@
   .wp-submenu li:last-of-type {
     @apply text-green-600;
   }
-  #screen-meta, #screen-meta-links {
-    @apply hidden;
-  }  
 }
-#toplevel_page_squarewoosync .wp-submenu li:nth-child(6) a {
-  color: rgb(0, 178, 0) !important;
-  @apply font-semibold;
+#screen-meta, #screen-meta-links {
+  display: none !important;
 }
+
 /* Base styles for wpcontent */
 #wpcontent {
   padding-left: 0 !important;
 }
 
-
 /* Styles for square-woo-sync */
 #square-woo-sync {
-  @apply bg-gray-100 mx-auto h-full min-h-screen dark:bg-zinc-900;
+  @apply bg-gray-100 mx-auto h-full min-h-screen;
   .plugin-nav {
     width: calc(100% - 160px);
     @apply z-50 left-0;
     margin-left: 160px;
   }
+
+  .log-details svg {
+    @apply rotate-180;
+  }
+  .log-details[open] svg {
+    @apply rotate-0;
+  }
+  .log-details summary {
+    @apply cursor-pointer;
+  }
 }
 
-/* Adjustments for smaller screens */
 @media (max-width: 960px) {
   #square-woo-sync .plugin-nav {
     width: calc(100% - 36px);
@@ -66,6 +67,7 @@
   padding-top: 0px !important;
 }
 
+/* Additional styles */
 .toast-position {
   top: 8rem !important;
 }
@@ -76,51 +78,36 @@
 
 .dashboard-grid {
   display: grid;
-  gap: 2rem;
-  grid-template-areas:
-    "actions actions log"
-    "support support log"
-    "support support log"
-    "pro pro log";
-  align-items: start; /* Align items to the top */
-}
-
-.actions {
-  grid-area: actions;
-}
-.log {
-  grid-area: log;
-  width: 400px;
-}
-.pro {
-  grid-area: pro;
-}
-.support {
-  grid-area: support;
-}
-.pro-2 {
-  grid-area: pro-2;
+  grid-template-columns: auto 400px;
+  align-items: start;
 }
 
 .html-block a {
   @apply text-sky-400 underline;
 }
 
-.pro-badge {
-  @apply absolute text-xs inline-flex items-center rounded-full bg-purple-100 px-2 py-1 text-xs font-bold text-purple-700 ml-2;
+@media screen and (max-width: 768px) {
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }  
 }
 
-@media (max-width: 900px) {
-  .dashboard-grid {
-    display: grid;
-    grid-template-areas:
-      "actions"
-      "log"
-      "support"
-      "pro";
-  }
-  .log {
-    grid-area: log;
-    width: 100%;
-  }
+
+.pro-badge {
+  position: absolute;
+  margin-left: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  --tw-bg-opacity: 1;
+  background-color: rgb(243 232 255 / var(--tw-bg-opacity));
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 700;
+  --tw-text-opacity: 1;
+  color: rgb(126 34 206 / var(--tw-text-opacity));
 }

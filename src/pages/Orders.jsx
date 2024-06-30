@@ -20,40 +20,16 @@ export default function Orders() {
 
 	return (
 		<>
-			<div className="bg-white dark:bg-transparent dark:border dark:border-zinc-700 p-6 rounded-xl not-prose mb-6">
+			<div className="bg-white p-6 rounded-t-xl not-prose border-b">
 				<header className="mb-2 col-span-full flex flex-col text-center">
-					<p className="text-sm font-medium text-sky-500 dark:text-sky-400">
-						squarewoosync
-					</p>
-					<h1 className="text-3xl tracking-tight text-slate-900 font-bold dark:text-zinc-100 flex items-center gap-2 justify-center">
-						Orders{ ' ' }
-						<span class="inline-flex items-center gap-x-1.5 rounded-full bg-purple-100 px-2 py-1 text-xs font-medium text-purple-700">
-							<svg
-								class="h-1.5 w-1.5 fill-purple-500"
-								viewBox="0 0 6 6"
-								aria-hidden="true"
-							>
-								<circle cx="3" cy="3" r="3" />
-							</svg>
-							BETA
-						</span>
+
+					<h1 className="text-3xl tracking-tight text-slate-900 font-bold flex items-center gap-2 justify-center">
+						Orders
 					</h1>
-					<p className="text-lg text-gray-600 mt-2 dark:text-zinc-100">
-						Introducing our latest and greatest feature, now in
-						beta: Seamless Square Order Integration! With a press of
-						a magic button, your order not only zips into Square,
-						creating a shiny new transaction and customer profile
-						but also lines up neatly for fulfillment. We're rolling
-						out the red carpet for you to join the beta party. Your
-						mission, should you choose to accept it, involves diving
-						into this new feature, giving it a whirl, and sharing
-						your invaluable feedback to help us sprinkle extra pixie
-						dust where needed.
-					</p>
 				</header>
 			</div>
-			<div className="flex gap-6 justify-between">
-				<div className="bg-white rounded-xl overflow-hidden p-6 w-6/12">
+			<div className="flex  justify-between divide-x">
+				<div className="bg-white rounded-bl-xl overflow-hidden p-6 w-6/12">
 					<h2 className="font-semibold text-xl text-sky-500">
 						How it works
 					</h2>
@@ -66,7 +42,7 @@ export default function Orders() {
 						your orders directly within Square.
 					</p>
 				</div>
-				<div className="bg-white rounded-xl overflow-hidden p-6 w-6/12">
+				<div className="bg-white rounded-br-xl overflow-hidden p-6 w-6/12">
 					<h2 className="font-semibold text-xl text-sky-500">
 						Getting started
 					</h2>
@@ -84,9 +60,6 @@ export default function Orders() {
 							Squares order details once successful.
 						</li>
 					</ol>
-					<p className="text-base">
-						Automatic syncing can be setup under settings (pro only)
-					</p>
 				</div>
 			</div>
 

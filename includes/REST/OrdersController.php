@@ -74,7 +74,6 @@ class OrdersController extends RESTController
         $order_id = $request->get_param('order_id');
         $order = wc_get_order($order_id);
 
-
         if (!$order) {
             return new WP_REST_Response(['error' => 'Order not found'], 404);
         }
@@ -84,7 +83,6 @@ class OrdersController extends RESTController
         try {
             // Retrieve or create Square customer ID
             $square_customer_id = $this->getOrCreateSquareCustomer($order, $square);
-
 
             if (isset($square_customer_id['error'])) {
                 $logger->log('error', 'Square Orders error: ' .  $square_customer_id['error']);
@@ -96,8 +94,6 @@ class OrdersController extends RESTController
             $order_data = $this->prepareSquareOrderData($order, $square_customer_id);
             $response = $this->createOrderInSquare($order_data, $square);
 
-
-
             // Check for errors in the response
             if (isset($response['error'])) {
                 $logger->log('error', 'Square Orders API error: ' . $response['error']);
@@ -105,28 +101,45 @@ class OrdersController extends RESTController
                 return new WP_REST_Response(['error' => 'Square API error: ' . $response['error']], 502);
             }
 
-            $payReponse = $this->payForOrder($response['data']['order'], $square);
+            $settings = get_option('square-woo-sync_settings', []);
+            if (isset($settings['orders']['transactions']) && $settings['orders']['transactions'] === true) {
+                $payResponse = $this->payForOrder($response['data']['order'], $square);
 
-            if (isset($payReponse['error'])) {
-                $logger->log('error', 'Square Payment API error: ' . $payReponse['error']);
-                // Log this error appropriately
-                return new WP_REST_Response(['error' => 'Square API error: ' . $payReponse['error']], 502);
-            }
+                if (isset($payResponse['error'])) {
+                    $logger->log('error', 'Square Payment API error: ' . sanitize_text_field($payResponse['error']));
+                    return new WP_REST_Response(['error' => 'Square API error: ' . sanitize_text_field($payResponse['error'])], 502);
+                }
+
+                if (isset($response['data']['order']['id']) && isset($payResponse['data']['payment']['id'])) {
+                    $square_data = ['order' => $response, 'payment' => $payResponse];
+
+                    // Save Square order ID and payment ID to WooCommerce order meta
+                    $order->update_meta_data('square_data', wp_json_encode($square_data));
+
+                    // Save changes to the order
+                    $order->save();
+                }
+
+                $logger->log('success', 'Order and Transaction created in Square, receipt: #' . sanitize_text_field($payResponse['data']['payment']['receipt_number']));
+                return new WP_REST_Response(['data' => ['order' => $response, 'payment' => $payResponse]], 200);
+            } else {
 
 
-            if (isset($response['data']['order']['id']) && isset($payReponse['data']['payment']['id'])) {
-                $square_data =  ['order' => $response, 'payment' => $payReponse];
 
-                // Save Square order ID and payment ID to WooCommerce order meta
+                // No transaction ID, so no payment update response
+                $square_data = [
+                    'order' => $response,
+                    'payment' => '',
+                ];
+
+                // Save the order details
                 $order->update_meta_data('square_data', wp_json_encode($square_data));
-
-                // Save changes to the order
                 $order->save();
-            }
 
-            $logger->log('success', 'Order and Transaction created in Square, receipt: #' . $payReponse['data']['payment']['receipt_number']);
-            // Assuming the response contains the created order data or a confirmation
-            return new WP_REST_Response(['data' => ['order' => $response, 'payment' => $payReponse]], 200);
+
+                $logger->log('success', 'Order created in Square');
+                return new WP_REST_Response(['data' => $square_data], 200);
+            }
         } catch (\Exception $e) {
             if ($e->getMessage() == 'Square location not set') {
                 return new WP_REST_Response(['error' => $e->getMessage()], 401);
@@ -135,6 +148,9 @@ class OrdersController extends RESTController
             return new WP_REST_Response(['error' => $e->getMessage()], 500);
         }
     }
+
+
+
 
     public function payForOrder(array $order_data, $square): array
     {
@@ -243,24 +259,8 @@ class OrdersController extends RESTController
             throw new \Exception('Square location not set', 401);
         }
 
-
-        $line_items = $this->getOrderLineItems($order); // Updated to pass common tax rate
-        $tax_details = $this->calculateTotalOrderTaxDetails($order); // Calculate total order tax
-
-
-
-
-        // Add additional fees as line items
-        $fee_line_items = $this->addFeeLineItems($order);
-        if (!empty($fee_line_items)) {
-            $line_items = array_merge($line_items, $fee_line_items);
-        }
-
-        // Add shipping as a line item
-        $shipping_line_item = $this->addShippingLineItem($order);
-        if (!empty($shipping_line_item)) {
-            $line_items[] = $shipping_line_item; // Ensure this line correctly appends the shipping line item
-        }
+        $line_items = $this->getOrderLineItems($order);
+        $tax_details = $this->calculateTotalOrderTaxDetails($order);
 
         $order_data = [
             'order' => [
@@ -268,37 +268,54 @@ class OrdersController extends RESTController
                 'customer_id' => $square_customer_id,
                 'metadata' => ['woo_order_id' => strval($order->get_id())],
                 'state' => $this->mapOrderStatus($order->get_status()),
-                'ticket_name' => 'Website Order - #' . $order->get_id(),
+                'ticket_name' => 'WooCommerce - #' . $order->get_id(),
+                'reference_id' => 'WooCommerce - #' . $order->get_id(),
+                'source' => ['name' => 'WooCommerce - #' . $order->get_id()],
                 'line_items' => $line_items,
                 'taxes' => [[
+                    'uid' => 'order-tax',
                     'name' => 'Tax',
+                    'percentage' => $tax_details['percentage'],
+                    'scope' => 'ORDER',
                     'applied_money' => [
                         'amount' => $tax_details['amount'],
                         'currency' => $tax_details['currency'],
                     ],
-                    'percentage' => $tax_details['percentage'],
                 ]],
             ]
         ];
 
-
-
-
-        // // Add discounts if applicable
-        // $discounts = $this->getOrderDiscounts($order);
-
-        // $order_data['order']['discounts'] = $discounts;
+        // Add discounts if applicable
+        $discounts = $this->getOrderDiscounts($order);
+        if (!empty($discounts)) {
+            $order_data['order']['discounts'] = $discounts;
+        }
 
         // Add fulfillments if applicable
         $fulfillments = $this->getOrderFulfillments($order);
-        // This is a basic check; you may need more sophisticated logic depending on your data structure and requirements
-        if (!empty($fulfillments) && !empty($fulfillments[0]['shipment_details']['recipient']['address']['address_line_1'])) {
+        if (!empty($fulfillments)) {
             $order_data['order']['fulfillments'] = $fulfillments;
         }
 
         return $order_data;
     }
 
+    public function getOrderDiscounts($order): array
+    {
+        $discounts = [];
+        if ($order->get_total_discount() > 0) {
+            $discounts[] = [
+                'uid' => 'order-discount',
+                'name' => 'Total Discount',
+                'amount_money' => [
+                    'amount' => round($order->get_total_discount() * 100),
+                    'currency' => $order->get_currency(),
+                ],
+                'scope' => 'ORDER',
+            ];
+        }
+        return $discounts;
+    }
 
 
     public function formatNewCustomerData($order): array
@@ -351,7 +368,7 @@ class OrdersController extends RESTController
             'pending' => 'DRAFT',
             'processing' => 'OPEN',
             'on-hold' => 'OPEN',
-            'completed' => 'OPEN',
+            'completed' => 'COMPLETED',
             'cancelled' => 'CANCELLED',
             'refunded' => 'CANCELLED',
             'failed' => 'CANCELLED',
@@ -363,33 +380,32 @@ class OrdersController extends RESTController
     public function getOrderLineItems($order): array
     {
         $line_items = [];
-        $order_subtotal = $order->get_subtotal(); // Get the order subtotal before any discounts
-        $order_discount = $order->get_total_discount(); // Total discount amount for the order
+        $currency = $order->get_currency();
 
         foreach ($order->get_items() as $item_id => $item) {
             $product = $item->get_product();
             $quantity = strval($item->get_quantity());
-            $currency = $order->get_currency(); // ISO 4217 currency code
 
-            // Calculate the item's proportional discount based on its contribution to the subtotal
-            $item_subtotal = $item->get_subtotal(); // Item subtotal before discount
-            $discount_share = 0;
-            if ($order_subtotal > 0) { // Avoid division by zero
-                $discount_share = ($item_subtotal / $order_subtotal) * $order_discount; // Proportional share of the discount
+            // Get the regular price of the product
+            $regular_price = $product->get_regular_price();
+            $subtotal = $item->get_subtotal();
+
+            $note_parts = [];
+            foreach ($item->get_meta_data() as $attribute) {
+                $note_parts[] = strip_tags(wc_attribute_label($attribute->key) . ': ' . $attribute->value);
             }
+            $note = implode("\n", array_filter($note_parts));
 
-            // Adjust item subtotal after discount
-            $item_subtotal_after_discount = $item_subtotal - $discount_share;
-
-            // Prepare the line item for Square, adjusting for discounts
             $line_item = [
                 'name' => $item->get_name(),
                 'quantity' => $quantity,
                 'base_price_money' => [
-                    'amount' => round($item_subtotal_after_discount * 100 / $item->get_quantity()), // Calculate the price per item after discount
+                    'amount' => round($regular_price * 100), // Use regular price here
                     'currency' => $currency,
                 ],
-                'item_type' => 'ITEM'
+                'item_type' => 'ITEM',
+                'note' => $note,
+                'applied_discounts' => []
             ];
 
             $line_items[] = $line_item;
@@ -475,50 +491,65 @@ class OrdersController extends RESTController
         return $rate ? $rate['rate'] : 0; // Return the tax rate, or 0 if not applicable
     }
 
-    public function getOrderDiscounts($order): array
-    {
-        $discounts = [];
-        if ($order->get_total_discount() > 0) {
-            $discounts[] = [
-                'name' => 'Total Discount',
-                'amount_money' => [
-                    'amount' => round($order->get_total_discount() * 100),
-                    'currency' => $order->get_currency(),
-                ],
-                'scope' => 'ORDER',
-            ];
-        }
-        return $discounts;
-    }
 
     public function getOrderFulfillments($order): array
     {
-        return [
-            [
-                'type' => 'SHIPMENT',
-                'state' => 'PROPOSED',
-                'shipment_details' => [
-                    'recipient' => [
-                        'address' => [
-                            'address_line_1' => $order->get_shipping_address_1(),
-                            'address_line_2' => $order->get_shipping_address_2(),
-                            'administrative_district_level_1' => $order->get_shipping_state(),
-                            'locality' => $order->get_shipping_city(),
-                            'postal_code' => $order->get_shipping_postcode(),
-                            'country' => $order->get_shipping_country(),
-                            'first_name' => $order->get_shipping_first_name(), // Adjust if needed
-                            'last_name' => $order->get_shipping_last_name(), // Adjust if needed
+        // Check if the order has shipping details
+        $has_shipping = $order->get_shipping_address_1() || $order->get_shipping_address_2() || $order->get_shipping_city() || $order->get_shipping_postcode() || $order->get_shipping_country();
+
+        if ($has_shipping) {
+            return [
+                [
+                    'type' => 'SHIPMENT',
+                    'state' => 'PROPOSED',
+                    'shipment_details' => [
+                        'recipient' => [
+                            'address' => [
+                                'address_line_1' => $order->get_shipping_address_1(),
+                                'address_line_2' => $order->get_shipping_address_2(),
+                                'administrative_district_level_1' => $order->get_shipping_state(),
+                                'locality' => $order->get_shipping_city(),
+                                'postal_code' => $order->get_shipping_postcode(),
+                                'country' => $order->get_shipping_country(),
+                                'first_name' => $order->get_shipping_first_name(),
+                                'last_name' => $order->get_shipping_last_name(),
+                            ],
+                            'display_name' => $order->get_formatted_billing_full_name(),
+                            'email_address' => $order->get_billing_email(),
+                            'phone_number' => $order->get_billing_phone(), // Add phone number
                         ],
-                        'display_name' => $order->get_formatted_billing_full_name(),
-                        'email_address' => $order->get_billing_email(), // Adjust if needed
-                    ],
-                    'carrier' => '', // Optionally specify
-                    'shipping_note' => '', // Optionally specify
-                    'tracking_number' => '', // Optionally specify
-                    'tracking_url' => '', // Optionally specify
+                        'carrier' => '', // Optionally specify
+                        'shipping_note' => '', // Optionally specify
+                        'tracking_number' => '', // Optionally specify
+                        'tracking_url' => '', // Optionally specify
+                    ]
                 ]
-            ]
-        ];
+            ];
+        } else {
+            // Set the expiration time to 7 days from now
+            $expires_at = (new \DateTime('now', new \DateTimeZone('UTC')))->add(new \DateInterval('P7D'))->format(\DateTime::RFC3339);
+
+            return [
+                [
+                    'type' => 'PICKUP',
+                    'state' => 'PROPOSED',
+                    'pickup_details' => [
+                        'recipient' => [
+                            'display_name' => $order->get_formatted_billing_full_name(),
+                            'email_address' => $order->get_billing_email(),
+                            'phone_number' => $order->get_billing_phone(), // Add phone number
+                        ],
+                        'expires_at' => $expires_at,
+                        'auto_complete_duration' => 'P1W', // Example: automatically complete after 1 week
+                        'schedule_type' => 'SCHEDULED', // Default schedule type
+                        'pickup_at' => (new \DateTime('now', new \DateTimeZone('UTC')))->format(\DateTime::RFC3339), // Current time in UTC
+                        'pickup_window_duration' => 'P1D', // Example: 1 day pickup window
+                        'prep_time_duration' => 'PT1H', // Example: 1 hour preparation time
+                        'note' => 'Please pick up your order at the front desk.', // Optional note
+                    ]
+                ]
+            ];
+        }
     }
 
 
@@ -537,7 +568,6 @@ class OrdersController extends RESTController
                 'error' => 'Woocommerce not installed or activated'
             ], 424);
         }
-
 
         $page = $request->get_param('page') ? intval($request->get_param('page')) : 1;
         $per_page = $request->get_param('per_page') ? intval($request->get_param('per_page')) : 10;
@@ -570,18 +600,18 @@ class OrdersController extends RESTController
                 return null; // or continue with some other logic
             }
 
-            // Directly retrieving customer information from the order if available
-            $customer_id = method_exists($order, 'get_customer_id') ? $order->get_customer_id() : '';
-            $customer_data = [];
-            if ($customer_id) {
-                $customer_data = [
-                    'id' => $customer_id,
-                    'email' => $order->get_billing_email(),
-                    'company' => $order->get_billing_company(),
-                    'first_name' => $order->get_billing_first_name(),
-                    'last_name' => $order->get_billing_last_name(),
-                    // Include additional customer details as necessary
-                ];
+            // Directly retrieving customer information from the order
+            $customer_data = [
+                'email' => $order->get_billing_email(),
+                'company' => $order->get_billing_company(),
+                'first_name' => $order->get_billing_first_name(),
+                'last_name' => $order->get_billing_last_name(),
+                // Include additional customer details as necessary
+            ];
+
+            // Conditionally add the customer ID if it exists
+            if (method_exists($order, 'get_customer_id') && $order->get_customer_id()) {
+                $customer_data['id'] = $order->get_customer_id();
             }
 
             // Line items
@@ -600,7 +630,7 @@ class OrdersController extends RESTController
                         'price' => '',
                         'square_product_id' => '',
                         'total' => $item->get_total(),
-                        // Optionally, include a notice that the product is not found or similar
+                        'meta_data' => [], // No meta data if product is not found
                     ];
                 }
 
@@ -619,11 +649,17 @@ class OrdersController extends RESTController
                     'price' => $product->get_price(),
                     'square_product_id' => $square_product_id,
                     'total' => $item->get_total(),
-                    // Extend with additional line item details as needed
                 ];
             }, $order->get_items());
 
             $square_data = $order->get_meta('square_data', true);
+
+            // Retrieve all order meta data
+            $order_meta = [];
+            $meta_data = $order->get_meta_data();
+            foreach ($meta_data as $meta) {
+                $order_meta[$meta->key] = $meta->value;
+            }
 
             return [
                 'id' => $order->get_id(),
@@ -638,6 +674,7 @@ class OrdersController extends RESTController
                 'customer' => $customer_data,
                 'line_items' => array_values($line_items_data), // Ensure the array is reindexed
                 'square_data' => !empty($square_data) ? $square_data : null,
+                'meta_data' => $order_meta, // Include all order meta data
             ];
         }, $orders);
 

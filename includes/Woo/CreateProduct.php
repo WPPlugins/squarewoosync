@@ -39,6 +39,7 @@ class CreateProduct
 
       $product->set_status('publish');
 
+
       return $product->get_id();
     } catch (\Exception $e) {
       error_log('Error creating/updating product: ' . $e->getMessage());
@@ -56,22 +57,22 @@ class CreateProduct
   private function get_or_create_product_by_square_id($wc_product_data, $update_only)
   {
     global $wpdb;
-    // Directly use the static string for meta_key since it's a known, safe value
     $meta_key = 'square_product_id';
     $meta_value = $wc_product_data['square_product_id'];
 
-    $product_id = $wpdb->get_var($wpdb->prepare(
+    $query = $wpdb->prepare(
       "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value = %s LIMIT 1",
-      $meta_key,  // Using %s for a string placeholder
-      $meta_value // The dynamic value to safely insert into the query
-    ));
+      $meta_key,
+      $meta_value
+    );
 
+    $product_id = $wpdb->get_var($query);
+
+    // Check if the product exists. If $update_only is true and no product is found, return false
     if ($update_only && !$product_id) {
-      // Product does not exist and operation is update-only
       return false;
     }
 
-    // If product ID exists, return the WC_Product object, else create a new product based on type
     return $product_id ? wc_get_product($product_id) : ($wc_product_data['type'] === 'simple' ? new \WC_Product_Simple() : new \WC_Product_Variable());
   }
 
@@ -85,16 +86,18 @@ class CreateProduct
   private function update_common_product_properties($product, $wc_product_data, $data_to_import)
   {
     // Set common product properties
-    $product->set_name($wc_product_data['name']);
+    if (isset($data_to_import['title']) && $data_to_import['title']) {
+      $product->set_name($wc_product_data['name']);
+    }
     if ($wc_product_data['type'] === 'simple') {
-      if ($data_to_import['sku'] && isset($wc_product_data['sku'])) {
+      if (isset($data_to_import['sku']) && $data_to_import['sku'] && isset($wc_product_data['sku'])) {
         $product->set_sku($wc_product_data['sku']);
       }
     }
 
     $product->update_meta_data('square_product_id', $wc_product_data['square_product_id']);
 
-    if ($data_to_import['description'] && isset($wc_product_data['description'])) {
+    if (isset($data_to_import['description']) && $data_to_import['description'] && isset($wc_product_data['description'])) {
       $product->set_description($wc_product_data['description']);
     }
   }
@@ -113,7 +116,6 @@ class CreateProduct
 
     $all_attribute_options = [];
 
-    // Aggregate options for each attribute across all variations
     foreach ($wc_product_data['variations'] as $variation) {
       if (empty($variation['attributes'])) {
         // Fallback attribute name, assuming 'type' is a valid attribute
@@ -128,7 +130,7 @@ class CreateProduct
     }
 
     // Make sure options are unique and set them for product-level attributes
-    $attributes = [];
+    $variation_attributes = [];
     foreach ($all_attribute_options as $name => $options) {
       $attribute_id = $this->get_or_create_global_attribute($name);
 
@@ -145,23 +147,33 @@ class CreateProduct
             $term_ids[] = $term_id;
           }
         }
+
         $attribute->set_options($term_ids);
         $attribute->set_visible(true);
         $attribute->set_variation(true);
-        $attributes[] = $attribute;
+        $variation_attributes[] = $attribute;
       }
     }
 
-    $product->set_attributes($attributes);
+    // Get existing attributes and merge them with the new variation attributes
+    $existing_attributes = $product->get_attributes();
+    foreach ($existing_attributes as $name => $existing_attribute) {
+      if (!$existing_attribute->get_variation()) {
+        $variation_attributes[] = $existing_attribute; // Preserve non-variation attributes
+      }
+    }
 
+    $product->set_attributes($variation_attributes);
     $product->save(); // Save to get ID for variations
 
-    $current_variations = $wpdb->get_results($wpdb->prepare("SELECT post_id, meta_value AS sku FROM {$wpdb->postmeta} 
-    WHERE post_id IN (
-        SELECT ID FROM {$wpdb->posts} 
-        WHERE post_parent = %d AND post_type = 'product_variation'
-    ) AND meta_key = '_sku'", $product_id), ARRAY_A);
+    // Direct SQL to get variation IDs and SKUs
+    $sql = "SELECT post_id, meta_value as sku FROM {$wpdb->postmeta} 
+              WHERE post_id IN (
+                  SELECT ID FROM {$wpdb->posts} 
+                  WHERE post_parent = %d AND post_type = 'product_variation'
+              ) AND meta_key = '_sku'";
 
+    $current_variations = $wpdb->get_results($wpdb->prepare($sql, $product_id), ARRAY_A);
 
     // Extract SKUs and their corresponding post IDs
     $current_skus = array_column($current_variations, 'sku', 'post_id');
@@ -205,26 +217,23 @@ class CreateProduct
 
       // Use the existing variation ID if found, or create a new variation
       $variation = $existing_variation_id ? wc_get_product($existing_variation_id) : new \WC_Product_Variation();
-
-      // Set the parent ID for new variations, or verify it's correct for existing ones
       $variation->set_parent_id($product->get_id());
 
       if (!empty($variation_data['sku'])) {
         $variation->set_sku($variation_data['sku']);
       }
 
-      if ($data_to_import['stock'] && isset($variation_data['stock'])) {
-
+      if (isset($data_to_import['stock']) && $data_to_import['stock'] && isset($variation_data['stock'])) {
         $variation->set_manage_stock(true);
         $variation->set_stock_quantity($variation_data['stock']);
       }
 
-      if ($data_to_import['price'] && isset($variation_data['price'])) {
+      if (isset($data_to_import['price']) && $data_to_import['price'] && isset($variation_data['price'])) {
         $variation->set_regular_price($variation_data['price']);
       }
 
       $variation_attributes = [];
-      // Check if the 'attributes' array is empty
+
       if (empty($variation_data['attributes'])) {
         $default_attr_slug = 'attribute_pa_option';
         $variation_attributes[$default_attr_slug] = sanitize_title($variation_data['name']);
@@ -235,15 +244,14 @@ class CreateProduct
         }
       }
 
-
       $variation->set_attributes($variation_attributes);
-
       $variation->update_meta_data('square_product_id', $variation_data['variation_square_id']);
-
       $variation->save();
     }
+
     $product->save();
   }
+
 
   /**
    * Handles simple products.
@@ -255,11 +263,11 @@ class CreateProduct
   private function handle_simple_product($product, $wc_product_data, $data_to_import)
   {
     // For simple products
-    if ($data_to_import['price'] && isset($wc_product_data['price'])) {
+    if (isset($data_to_import['price']) && $data_to_import['price'] && isset($wc_product_data['price'])) {
       $product->set_regular_price($wc_product_data['price']);
     }
 
-    if ($data_to_import['stock'] && isset($wc_product_data['stock'])) {
+    if (isset($data_to_import['stock']) && $data_to_import['stock'] && isset($wc_product_data['stock'])) {
       $product->set_manage_stock(true);
       $product->set_stock_quantity($wc_product_data['stock']);
     }
@@ -284,7 +292,6 @@ class CreateProduct
     }
     $product->save();
   }
-
 
   private function ensure_taxonomy_exists($attribute_name)
   {
@@ -346,17 +353,17 @@ class CreateProduct
    * Retrieves or creates a WooCommerce attribute term.
    *
    * @param string $attribute_name The name of the attribute.
-   * @param string $term_name The name of the term.
+   * @param string $term_slug The slug of the term.
    * @return int|bool The term ID if successful, or false on failure.
    */
-  private function get_or_create_attribute_term($attribute_name, $term_name)
+  private function get_or_create_attribute_term($attribute_name, $term_slug)
   {
     $this->ensure_taxonomy_exists($attribute_name);
     $taxonomy = 'pa_' . wc_sanitize_taxonomy_name($attribute_name);
 
-    $term = get_term_by('name', $term_name, $taxonomy);
+    $term = get_term_by('slug', $term_slug, $taxonomy);
     if (!$term) {
-      $result = wp_insert_term($term_name, $taxonomy);
+      $result = wp_insert_term($term_slug, $taxonomy, array('slug' => $term_slug));
       if (is_wp_error($result)) {
         error_log('Error creating term: ' . $result->get_error_message());
         return false;
@@ -368,4 +375,5 @@ class CreateProduct
 
     return $term_id;
   }
+
 }

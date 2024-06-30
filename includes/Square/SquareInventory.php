@@ -25,10 +25,15 @@ class SquareInventory extends SquareHelper
      *
      * @return array Inventory data or error message.
      */
-    public function retrieve_inventory()
+    public function retrieve_inventory($batch_ids = null)
     {
         try {
-            $square_products = $this->fetch_square_items();
+
+            if (isset($batch_ids)) {
+                $square_products = $this->fetch_square_items_batch($batch_ids);
+            } else {
+                $square_products = $this->fetch_square_items();
+            }
             $item_options = $this->fetch_square_item_options();
             $item_option_values = $this->fetch_square_item_option_values();
 
@@ -55,8 +60,8 @@ class SquareInventory extends SquareHelper
             }
             unset($product);
 
-            $inventory_counts = $this->fetch_inventory_counts(array_unique($variation_ids));
-            $image_urls = $this->fetch_square_image_urls(array_unique($image_ids));
+            $inventory_counts = !empty($variation_ids) ? $this->fetch_inventory_counts(array_unique($variation_ids)) : [];
+            $image_urls = !empty($image_ids) ? $this->fetch_square_image_urls(array_unique($image_ids)) : [];
 
             foreach ($square_products as &$product) {
                 $this->enhance_product($product, $inventory_counts, $item_options, $item_option_values, $image_urls);
@@ -69,6 +74,7 @@ class SquareInventory extends SquareHelper
             return ['error' => 'Failed to retrieve inventory from Square.'];
         }
     }
+
 
     /**
      * Enhances product information with inventory counts and image URLs.
@@ -83,18 +89,17 @@ class SquareInventory extends SquareHelper
     {
         $product_id = $product['id'] ?? null;
         $product['inventory_count'] = $inventory_counts[$product_id] ?? 'Not Available';
-
+    
         if (isset($product['item_data']['variations'])) {
             foreach ($product['item_data']['variations'] as &$variation) {
                 $variation_id = $variation['id'] ?? null;
                 $variation['inventory_count'] = $inventory_counts[$variation_id] ?? 'Not Available';
-
                 if (isset($variation['item_variation_data']['item_option_values'])) {
                     foreach ($variation['item_variation_data']['item_option_values'] as &$option_value) {
                         $option_id = $option_value['item_option_id'];
                         $option_value_id = $option_value['item_option_value_id'];
-                        $option_value['option_name'] = $item_options[$option_id] ?? null;
-                        $option_value['option_value'] = $item_option_values[$option_id][$option_value_id] ?? null;
+                        $option_value['option_name'] = $item_options[$option_id] ?? 'Unknown Option';
+                        $option_value['option_value'] = $item_option_values[$option_id][$option_value_id] ?? 'Unknown Value';
                         unset($option_value['item_option_id'], $option_value['item_option_value_id']);
                     }
                     unset($option_value);
@@ -102,7 +107,7 @@ class SquareInventory extends SquareHelper
             }
             unset($variation);
         }
-
+    
         if (isset($product['item_data']['image_ids'])) {
             $product['item_data']['image_urls'] = array_map(
                 fn ($id) => $image_urls[$id] ?? null,
@@ -133,7 +138,7 @@ class SquareInventory extends SquareHelper
                     }
                 }
             } else {
-                error_log('Error fetching Square images for a chunk: ' . wp_json_encode($response));
+                error_log('Error fetching Square images for a chunk: ' . json_encode($response));
             }
             unset($response);
         }
@@ -157,7 +162,7 @@ class SquareInventory extends SquareHelper
                 $image_url = $response['data']['object']['image_data']['url'];
             }
         } else {
-            error_log('Error fetching Square image: ' . wp_json_encode($response));
+            error_log('Error fetching Square image: ' . json_encode($response));
         }
         unset($response);
         return $image_url;
@@ -188,12 +193,55 @@ class SquareInventory extends SquareHelper
     }
 
     /**
+     * Retrieves Square catalog data
+     *
+     * @param array $square_ids Data from WooCommerce product.
+     * @return array Response from the Square API.
+     */
+    public function fetch_square_items_batch($square_ids)
+    {
+        $items = [];
+        $endpoint = "/catalog/batch-retrieve";
+        $method = 'POST';
+        $body = [
+            'object_ids' => $square_ids
+        ];
+        $response = $this->square_api_request($endpoint, $method, $body);
+
+        if ($response['success']) {
+            foreach ($response['data']['objects'] as $item) {
+                $items[] = $this->filter_item_data($item);
+            }
+        } else {
+            error_log('Error fetching Square items: ' . $response['error']);
+        }
+        return $items;
+    }
+
+    /**
+     * Retrieves Square catalog data
+     *
+     * @param array $square_ids Data from WooCommerce product.
+     * @return array Response from the Square API.
+     */
+    public function batch_retrieve($square_ids)
+    {
+        $endpoint = "/catalog/batch-retrieve";
+        $method = 'POST';
+        $body = [
+            'object_ids' => $square_ids
+        ];
+        $response = $this->square_api_request($endpoint, $method, $body);
+        return $response['data'];
+    }
+
+    /**
      * Filters item data for relevant details.
      *
      * @param array $item The item data to filter.
      * @return array Filtered item data.
      */
-    private function filter_item_data($item)
+    public function filter_item_data($item)
     {
 
         $filtered_item = [
@@ -204,7 +252,8 @@ class SquareInventory extends SquareHelper
                 'description' => $item['item_data']['description'] ?? $item['item_data']['description_plaintext'] ?? null,
                 'image_ids' => $item['item_data']['image_ids'] ?? [],
                 'variations' => []
-            ]
+            ],
+            'version' => $item['version']
         ];
 
         foreach ($item['item_data']['variations'] as $variation) {
@@ -216,7 +265,8 @@ class SquareInventory extends SquareHelper
                     'sku' => $variation['item_variation_data']['sku'] ?? null,
                     'price_money' => $variation['item_variation_data']['price_money'] ?? null,
                     'item_option_values' => $variation['item_variation_data']['item_option_values'] ?? null
-                ]
+                ],
+                'version' => $variation['version']
             ];
         }
 
@@ -288,6 +338,8 @@ class SquareInventory extends SquareHelper
         $settings = get_option('square-woo-sync_settings', []);
         $location = isset($settings['location']) ? $settings['location'] : null;
 
+
+
         foreach (array_chunk($catalog_object_ids, $chunk_size) as $chunk) {
             $post_data = ['catalog_object_ids' => $chunk];
 
@@ -305,7 +357,6 @@ class SquareInventory extends SquareHelper
                     $inventory_counts[$object_id] = $quantity;
                 }
             } else {
-                error_log('Error fetching inventory counts: ' . json_encode($response));
                 foreach ($chunk as $id) {
                     $inventory_counts[$id] = 'Not Available';
                 }
@@ -314,6 +365,7 @@ class SquareInventory extends SquareHelper
 
         return $inventory_counts;
     }
+
     /**
      * Retrieves all categories from Square.
      *
@@ -325,16 +377,17 @@ class SquareInventory extends SquareHelper
             $response = $this->square_api_request('/catalog/list?types=CATEGORY');
             if ($response['success']) {
                 $categories = [];
-                foreach ($response['data']['objects'] as $object) {
-                    if ($object['type'] === 'CATEGORY') {
-                        $categories[] = array(
-                            'id' => $object['id'],
-                            'name' => $object['category_data']['name'],
-                            'parent_id' => $object['category_data']['root_category'] ?? false,
-                        );
+                if (isset($response['data']) && isset($response['data']['objects'])) {
+                    foreach ($response['data']['objects'] as $object) {
+                        if ($object['type'] === 'CATEGORY') {
+                            $categories[] = array(
+                                'id' => $object['id'],
+                                'name' => $object['category_data']['name'],
+                                'parent_id' => $object['category_data']['root_category'] ?? false,
+                            );
+                        }
                     }
                 }
-
                 return $categories;
             } else {
                 error_log('Error fetching Square categories: ' . $response['error']);

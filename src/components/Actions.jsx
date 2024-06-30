@@ -1,16 +1,16 @@
 export default function Actions() {
 	return (
-		<div className="bg-white dark:bg-transparent dark:border dark:border-zinc-700 p-6 rounded-xl not-prose grid grid-cols-1 gap-6 sm:grid-cols-2 w-full dark:text-zinc-100">
+		<div className="bg-white p-6 rounded-xl not-prose grid grid-cols-1 gap-6 sm:grid-cols-2 w-full">
 			<header className="mb-2 col-span-full flex flex-col">
-				<p className="text-sm font-medium text-sky-500 dark:text-sky-400">
+				<p className=" text-sm font-medium text-sky-500">
 					Introduction
 				</p>
-				<h1 className="text-3xl tracking-tight text-slate-900 font-bold dark:text-zinc-100">
+				<h1 className="text-3xl tracking-tight text-slate-900 font-bold ">
 					Getting started
 				</h1>
-				<p className="text-xl text-gray-600 mt-2 dark:text-zinc-100">
-					Welcome to SquareWooSync. See below to learn how to start
-					importing and synchronizing products with Square and Woo.
+				<p className="text-xl text-gray-600 mt-2">
+					Welcome to SquareSync for Woocommerce. See below to learn how to start
+					importing and syncronizing products with Square and Woo.
 				</p>
 			</header>
 			<div className="group relative rounded-xl border border-slate-400 ">
@@ -268,12 +268,12 @@ export default function Actions() {
 							target="_blank"
 						>
 							<span className="absolute -inset-px rounded-xl"></span>
-							Sync orders to Square
+							Controlling your import data
 						</a>
 					</h2>
 					<p className="mt-1 text-sm text-slate-700 ">
-						Begin integrating your orders with Square to seamlessly
-						generate both a transaction and a customer profile.
+						Learn how the internals work and how you can choose
+						which data you would like to sync.
 					</p>
 				</div>
 			</div>

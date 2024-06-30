@@ -24,7 +24,7 @@ class SquareHelper
     }
 
     /**
-     * Makes a request to the Square API using WordPress HTTP API.
+     * Makes a request to the Square API.
      * 
      * @param string $endpoint The API endpoint.
      * @param string $method   The request method.
@@ -133,6 +133,7 @@ class SquareHelper
         return $decrypted;
     }
 
+
     /**
      * Retrieves the access token from settings and decrypts it.
      *
@@ -176,6 +177,8 @@ class SquareHelper
     {
         $idempotency_key = uniqid('sq_', true);
 
+        error_log(json_encode($square_data));
+
         // Update product details
         if (isset($data_to_import['title']) && $data_to_import['title'] === true) {
             if (isset($square_data['type']) && $square_data['type'] === 'ITEM') {
@@ -191,7 +194,6 @@ class SquareHelper
                 $square_data['item_variation_data']['description'] = $woo_data['description'];
             }
         }
-
         // Update variations and inventory
         $this->update_variations($square_data, $woo_data, $data_to_import);
 
@@ -222,19 +224,30 @@ class SquareHelper
      * @param array &$square_variations Variations from Square.
      * @param array $woo_variations Variations from WooCommerce.
      */
-    private function update_variable_product_variations($square_variations, $woo_variations, $data_to_import)
+    private function update_variable_product_variations(&$square_variations, $woo_variations, $data_to_import)
     {
         if (empty($woo_variations)) {
             return;
         }
-
+    
+        // Map WooCommerce variations using 'square_id' as key
         $woo_variation_map = array_column($woo_variations, null, 'square_id');
-        foreach ($square_variations as &$variation) {
+        
+        // Check if $square_variations is already an array of arrays
+        if (!isset($square_variations[0]) || !is_array($square_variations[0])) {
+            // If not, wrap it in an array
+            $square_variations = array($square_variations);
+        }
+    
+        // Now $square_variations is guaranteed to be an array of arrays
+        foreach ($square_variations as &$variation) {            
+            // Update the variation if it exists in the WooCommerce variation map
             if (isset($woo_variation_map[$variation['id']])) {
                 $this->update_simple_product_variation($variation, $woo_variation_map[$variation['id']], $data_to_import);
             }
         }
     }
+    
 
     /**
      * Updates inventory in Square.
@@ -242,7 +255,7 @@ class SquareHelper
      * @param array $inventory Inventory data to update.
      * @return array Response from the Square API.
      */
-    private function update_inventory($inventory)
+    public function update_inventory($inventory)
     {
         $idempotency_key = uniqid('sq_', true);
         $occurred_at = date('Y-m-d\TH:i:s.') . sprintf("%03d", (microtime(true) - floor(microtime(true))) * 1000) . 'Z';
@@ -267,7 +280,6 @@ class SquareHelper
             'changes' => $changes
         ]);
     }
-
 
     /**
      * Updates the variations in the Square product data.
@@ -300,14 +312,13 @@ class SquareHelper
         }
     }
 
-
     /**
      * Retrieves inventory data for WooCommerce product variations.
      *
      * @param array $woo_data Data from WooCommerce product.
      * @return array Response from the Square API.
      */
-    private function get_inventory($woo_data)
+    public function get_inventory($woo_data)
     {
         $endpoint = "/inventory/counts/batch-retrieve";
         $method = 'POST';
@@ -324,6 +335,7 @@ class SquareHelper
         return $this->square_api_request($endpoint, $method, $body);
     }
 
+
     /**
      * Updates the inventory data based on WooCommerce variations.
      *
@@ -331,7 +343,7 @@ class SquareHelper
      * @param array $woo_data  Data from WooCommerce product.
      * @return array Modified inventory data.
      */
-    private function updated_inventory_data($inventory, $woo_data)
+    public function updated_inventory_data($inventory, $woo_data)
     {
         if (!isset($woo_data['variations'])) {
             return $inventory;
@@ -349,4 +361,6 @@ class SquareHelper
 
         return $inventory;
     }
+
+
 }

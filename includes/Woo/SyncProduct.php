@@ -4,6 +4,7 @@ namespace Pixeldev\SquareWooSync\Woo;
 
 use Pixeldev\SquareWooSync\Logger\Logger;
 use Pixeldev\SquareWooSync\Square\SquareHelper;
+use Pixeldev\SquareWooSync\Woo\WooImport;
 
 if (!defined('ABSPATH')) {
     exit; // Exit if accessed directly
@@ -31,8 +32,10 @@ class SyncProduct
         if (class_exists('WooCommerce')) {
             add_action('add_meta_boxes', array($this, 'add_sync_meta_box'));
             add_action('admin_post_sync_to_square', array($this, 'handle_sync_to_square'));
+            add_action('admin_post_export_to_square', array($this, 'handle_export_to_square'));
             add_action('admin_footer', array($this, 'add_ajax_script'));
             add_action('wp_ajax_sync_to_square', array($this, 'handle_ajax_sync_to_square'));
+            add_action('wp_ajax_export_to_square', array($this, 'handle_ajax_export_to_square'));
         }
     }
 
@@ -70,6 +73,32 @@ class SyncProduct
         ));
     }
 
+    /**
+     * AJAX handler for exporting products to Square.
+     */
+    public function handle_ajax_export_to_square()
+    {
+        check_ajax_referer('sws_ajax_nonce', 'nonce');
+
+        $product_id = intval($_POST['product_id']);
+        $product = wc_get_product($product_id);
+
+        if ($product_id && $product) {
+            $exporter = new WooImport();
+
+            $result = $exporter->import_products([$product]);
+            $invResult = $exporter->update_square_inventory_counts([$product]);
+
+
+            if (is_array($result) && isset($result[0]) && is_array($result[0]) && isset($result[0]['success']) && $result[0]['success'] === true) {
+                wp_send_json_success(array('message' => 'Successfully exported and linked product to Square.'));
+            } else {
+                wp_send_json_error(array('message' => json_encode($result)));
+            }
+        } else {
+            wp_send_json_error(array('message' => 'Invalid product ID.'));
+        }
+    }
 
 
     /**
@@ -83,9 +112,16 @@ class SyncProduct
 
         $product_id = intval($_POST['product_id']);
 
-        $logger->log('info', 'Initiating product sync to Square', array('product_id' => $product_id));
+
+        // $square_product_id = get_post_meta($product_id, 'square_product_id', true);
+
+        // if ($square_product_id) {
+        //     $logger->log('info', 'Initiating product sync to Square', array('product_id' => $product_id));
+        // }
+
 
         if ($product_id) {
+
             $product = wc_get_product($product_id);
             $data_to_import = array(
                 'stock' => true,
@@ -94,22 +130,27 @@ class SyncProduct
                 'price' => true,
                 'sku' => true,
             );
+
+
+
             $result = $this->on_product_update($product_id, $data_to_import);
+
             if ($result && $this->is_sync_successful($result)) {
                 $logger->log('success', 'Successfully synced: ' .  $product->get_title() . ' to Square', array('product_id' => $product_id));
                 wp_send_json_success(array('message' => 'Product synced successfully with Square.'));
             } else {
-                $logger->log('error', 'Failed to sync product: ' . $product->get_title(), array(
-                    'error_message' => $result['error'],
-                    'product_id' => $product_id
-                ));
+
+                // $logger->log('error', 'Failed to sync product: ' . $product->get_title(), array(
+                //     'error_message' => $result['error'],
+                //     'product_id' => $product_id
+                // ));
                 wp_send_json_error(array('message' => $result['error']));
             }
         } else {
-            $logger->log('error', 'Failed to sync product, invalid product ID', array(
-                'error_message' => 'No product ID found',
-                'product_id' => null
-            ));
+            // $logger->log('error', 'Failed to sync product, invalid product ID', array(
+            //     'error_message' => 'No product ID found',
+            //     'product_id' => null
+            // ));
             wp_send_json_error(array('message' => 'Invalid product ID.'));
         }
     }
@@ -135,14 +176,22 @@ class SyncProduct
      */
     public function sync_meta_box_html($post)
     {
-        $square_product_id = get_post_meta($post->ID, 'square_product_id', true);
+        $product = wc_get_product($post->ID);
 
-        if (!empty($square_product_id)) {
-            echo '<p>Sync this product to Square</p>';
-            echo '<button id="sync_to_square_button" class="update-button button button-primary button-large" data-product-id="' . esc_attr($post->ID) . '">Sync to Square</button>';
-            echo '<p class="sws-notice">Update the product and then run the above sync. For a full tutorial, please read the documentation.</p>';
+        // Check if the product is a variable product
+        if ($product && $product->is_type('variable')) {
+            echo '<p>Variations are supported in the pro version of the plugin, visit <a href="https://squaresyncforwoo.com" target="_blank">squaresyncforwoo.com</a> to learn more.</p>';
         } else {
-            echo '<p>No Square product ID found. Unable to sync to square. Only products imported from square can be synced.</p>';
+            $square_product_id = get_post_meta($post->ID, 'square_product_id', true);
+
+            if (!empty($square_product_id)) {
+                echo '<p>Sync this product to Square</p>';
+                echo '<button id="sync_to_square_button" class="update-button button button-primary button-large" data-product-id="' . esc_attr($post->ID) . '">Sync to Square</button>';
+                echo '<p class="sws-notice">Update the product and then run the above sync. For a full tutorial, please read the documentation.</p>';
+            } else {
+                echo '<p>No Square product ID found. Unable to sync to square. Only products imported from square can be synced.</p>';
+                echo '<button id="export_to_square_button" class="update-button button button-primary button-large" data-product-id="' . esc_attr($post->ID) . '">Export to Square</button>';
+            }
         }
     }
 
@@ -154,19 +203,23 @@ class SyncProduct
      */
     public function on_product_update($product_id, $data_to_import)
     {
+
+
         $settings = get_option('square-woo-sync_settings', []);
+
         if (empty($settings['wooAuto'])) {
             return null;
         }
 
         $product = wc_get_product($product_id);
+
+
         if (!$product instanceof \WC_Product) {
             return null; // Optionally log this error.
         }
 
         $square_product_id = get_post_meta($product_id, 'square_product_id', true);
         $woo_data = $this->get_woo_product_data($product, $square_product_id);
-
         if ($square_product_id && !empty($woo_data)) {
             return $this->update_square_product($square_product_id, $woo_data, $data_to_import);
         }
@@ -179,7 +232,7 @@ class SyncProduct
      * @param string      $square_product_id Square product ID.
      * @return array
      */
-    private function get_woo_product_data(\WC_Product $product, $square_product_id)
+    public function get_woo_product_data(\WC_Product $product, $square_product_id)
     {
         $woo_data = [
             'name'        => $product->get_name(),
@@ -228,7 +281,7 @@ class SyncProduct
      * @param array  $woo_data          WooCommerce product data.
      * @return mixed
      */
-    private function update_square_product($square_product_id, $woo_data, $data_to_import)
+    public function update_square_product($square_product_id, $woo_data, $data_to_import)
     {
         $square_helper = new SquareHelper();
         $square_product_data = $square_helper->get_square_item_details($square_product_id);
@@ -253,4 +306,69 @@ class SyncProduct
             return $square_product_data; // Return the original data if 'object' or 'type' key is not set
         }
     }
+
+    public function export_to_square($new_status, $old_status, $post)
+    {
+        // Ensure WooCommerce is loaded
+        if (!class_exists('WooCommerce')) {
+            error_log('WooCommerce not loaded.');
+            return;
+        }
+
+        // Check if the post type is 'product' and the new status is 'publish'
+        if ($post->post_type === 'product' && $new_status === 'publish') {
+            // Get the post's published date
+            $published_date = get_the_date('Y-m-d', $post);
+
+            // Get the current date
+            $current_date = current_time('Y-m-d');
+
+            // If the post has not been previously published (published date is current date)
+            if ($published_date == $current_date) {
+
+                // Get current settings to check if auto-create is enabled
+                $current_settings = get_option('square-woo-sync_settings', []);
+                if (empty($current_settings) || empty($current_settings['wooAuto']['autoCreateProduct']) || !$current_settings['wooAuto']['autoCreateProduct']) {
+                    return;
+                }
+
+                // Fetch the product
+                $product_id = $post->ID;
+                $product = wc_get_product($product_id);
+                $square_product_id = get_post_meta($product_id, 'square_product_id', true);
+
+                if (!$product || $square_product_id) {
+                    return;
+                }
+
+                // Assuming WooImport is a class responsible for handling the export
+                $exporter = new WooImport(); // Ensure this class is defined or included
+
+                // Export the product
+                $result = $exporter->import_products([$product]);
+                $inventoryResult = $exporter->update_square_inventory_counts([$product]);
+
+                // Handle the export result
+                if (is_wp_error($result)) {
+                    error_log('Error exporting product to Square');
+                } else {
+                    $logger = new Logger(); // Ensure this Logger class is defined
+                    $uniqueProcessId = wp_generate_uuid4();
+                    $logger->log('success', 'Product exported and linked to Square: ' . $product->get_name(), array('process_id' => $uniqueProcessId));
+
+                    set_transient('square_sync_success', 'Product "' . $product->get_name() . '" was successfully created in Square and linked for automatic syncing (if enabled).', 30);
+                }
+            }
+        }
+    }
 }
+
+// Display the WooCommerce notice
+add_action('admin_notices', function () {
+    if ($message = get_transient('square_sync_success')) {
+        echo '<div class="notice notice-success is-dismissible">';
+        echo '<p>' . $message . '</p>';
+        echo '</div>';
+        delete_transient('square_sync_success');
+    }
+});

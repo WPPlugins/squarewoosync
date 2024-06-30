@@ -38,6 +38,7 @@ abstract class RESTController extends WP_REST_Controller
         return new \WP_Error('rest_forbidden', esc_html__('You do not have permissions to view this data.', 'squarewoosync'), array('status' => 401));
     }
 
+
     /**
      * Handles woocommerce check
      *
@@ -51,7 +52,6 @@ abstract class RESTController extends WP_REST_Controller
         }
         return false;
     }
-
 
 
     /**

@@ -67,6 +67,8 @@ class Logger
 
         while (!$this->log_queue->isEmpty()) {
             $log_entry = $this->log_queue->dequeue();
+
+
             $result = $wpdb->insert(
                 $table_name,
                 [
@@ -96,7 +98,7 @@ class Logger
     {
         global $wpdb;
         $table_name = $wpdb->prefix . 'square_woo_sync_logs';
-        $log_limit = 50; // Set your desired log limit
+        $log_limit = 1000; // Set your desired log limit
 
         // Count the current number of logs
         $log_count = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM `$table_name`"));

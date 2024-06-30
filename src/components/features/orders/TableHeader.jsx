@@ -11,16 +11,6 @@ function TableHeader( { fetchOrders, globalFilter, setGlobalFilter } ) {
 				<h2 className="text-base font-semibold leading-7 text-gray-900 ">
 					Woo Orders
 				</h2>
-				<span class="inline-flex items-center gap-x-1.5 rounded-full bg-purple-100 px-2 py-1 text-xs font-medium text-purple-700">
-					<svg
-						class="h-1.5 w-1.5 fill-purple-500"
-						viewBox="0 0 6 6"
-						aria-hidden="true"
-					>
-						<circle cx="3" cy="3" r="3" />
-					</svg>
-					BETA
-				</span>
 				<button
 					type="button"
 					onClick={ () => fetchOrders() }

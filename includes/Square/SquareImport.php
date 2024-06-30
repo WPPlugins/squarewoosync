@@ -33,7 +33,9 @@ class SquareImport extends SquareHelper
      */
     public function import_products($square_products, $data_to_import, $update_only = false)
     {
+
         $results = [];
+
 
         foreach ($square_products as $square_product) {
             try {
@@ -41,10 +43,12 @@ class SquareImport extends SquareHelper
                 $wc_product_data = $this->map_square_product_to_woocommerce($square_product);
                 $product_id = $create_product->create_or_update_product($wc_product_data, $data_to_import, $update_only);
 
-                if (false !== $product_id) {
+                if (!is_array($product_id)) {
                     $product = wc_get_product($product_id);
-                    $name = $product->get_name();
-                    $results[] = ['status' => 'success', 'product_id' => $product_id, 'square_id' => $square_product['id'], 'message' => 'Successfully synced: ' .  $name . ' from Square to Woo'];
+                    if ($product) {
+                        $name = $product->get_name();
+                        $results[] = ['status' => 'success', 'product_id' => $product_id, 'square_id' => $square_product['id'], 'message' => 'Successfully synced: ' .  $name . ' from Square to Woo'];
+                    }
                 } else {
                     $results[] = $product_id;
                 }
@@ -63,9 +67,10 @@ class SquareImport extends SquareHelper
      * @param array $square_product The Square product to map.
      * @return array The WooCommerce product data.
      */
-    private function map_square_product_to_woocommerce($square_product)
+    public function map_square_product_to_woocommerce($square_product)
     {
         $wc_product_data = [];
+
 
         // Map basic product details from Square to WooCommerce
         $wc_product_data['name'] = $square_product['item_data']['name'];
@@ -85,7 +90,7 @@ class SquareImport extends SquareHelper
             $variation_data = [
                 'name' => $variation['item_variation_data']['name'],
                 'sku' => $variation['item_variation_data']['sku'],
-                'price' => $variation['item_variation_data']['price_money']['amount'] / 100,
+                'price' => $variation['item_variation_data']['price_money'] ? $variation['item_variation_data']['price_money']['amount'] / 100 : 0,
                 'attributes' => [],
                 'stock' => intval($variation['inventory_count'] ?? 0),
                 'variation_square_id' => $variation['id']

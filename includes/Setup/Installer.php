@@ -3,7 +3,7 @@
 namespace Pixeldev\SquareWooSync\Setup;
 
 use Pixeldev\SquareWooSync\Common\Keys;
-
+use Pixeldev\SquareWooSync\Cron\CronManager;
 
 /**
  * Class Installer.
@@ -30,6 +30,7 @@ class Installer
 
         // Register and create tables.
         $this->create_tables();
+
     }
 
     /**
@@ -41,10 +42,11 @@ class Installer
      */
     private function set_settings(): void
     {
-        if (get_option('square-woo-sync_settings') === false) { // Check if option does not exist.
-            update_option('square-woo-sync_settings', [
+        $settings = get_option('square-woo-sync_settings', []);
+        if (!$settings) {
+            update_option('square-woo-sync_settings', array(
                 "location" => "",
-                "squareAuto" => [
+                "squareAuto" => array(
                     "isActive" => false,
                     "stock" => true,
                     "sku" => true,
@@ -53,8 +55,9 @@ class Installer
                     "images" => true,
                     "category" => true,
                     "price" => true,
-                ],
-                "wooAuto" =>  [
+                ),
+                "wooAuto" =>  array(
+                    "autoCreateProduct" => false,
                     "isActive" => false,
                     "stock" => false,
                     "title" => false,
@@ -63,8 +66,9 @@ class Installer
                     "images" => false,
                     "category" => false,
                     "price" => false,
-                ],
-            ]);
+                ),
+                'exportSynced' => 1,
+            ));
         }
     }
 
@@ -79,21 +83,44 @@ class Installer
     private function create_tables(): void
     {
         global $wpdb;
-        $table_name = $wpdb->prefix . 'square_woo_sync_logs';
         $charset_collate = $wpdb->get_charset_collate();
 
-        $sql = "CREATE TABLE IF NOT EXISTS `$table_name` (
-            id INT(11) NOT NULL AUTO_INCREMENT,
+        // Table for sync logs
+        $sync_logs_table_name = $wpdb->prefix . 'square_woo_sync_logs';
+        $safe_sync_logs_table_name = esc_sql($sync_logs_table_name);
+
+        if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $wpdb->esc_like($safe_sync_logs_table_name))) != $safe_sync_logs_table_name) {
+            $sql = "CREATE TABLE IF NOT EXISTS `$safe_sync_logs_table_name` (
+            id INT NOT NULL AUTO_INCREMENT,
             timestamp DATETIME NOT NULL,
             log_level VARCHAR(255) NOT NULL,
             message TEXT NOT NULL,
             context TEXT,
-            PRIMARY KEY  (id)
+            PRIMARY KEY (id)
         ) $charset_collate;";
 
-        require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
-        dbDelta($sql);
+            require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
+            dbDelta($sql);
+        }
+
+        // Table for Square inventory
+        $inventory_table_name = $wpdb->prefix . 'square_inventory';
+        $safe_inventory_table_name = esc_sql($inventory_table_name);
+
+        if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $wpdb->esc_like($safe_inventory_table_name))) != $safe_inventory_table_name) {
+            $sql = "CREATE TABLE IF NOT EXISTS `$safe_inventory_table_name` (
+            id INT NOT NULL AUTO_INCREMENT,
+            product_id VARCHAR(255) NOT NULL,
+            product_data LONGTEXT NOT NULL,
+            PRIMARY KEY (id)
+        ) $charset_collate;";
+
+            require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
+            dbDelta($sql);
+        }
     }
+
+
 
     /**
      * Update plugin version and installation time options.

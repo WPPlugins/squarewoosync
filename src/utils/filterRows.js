@@ -20,6 +20,5 @@ export const filterRows = ( row, id, value ) => {
 						.includes( value.toLowerCase() )
 				: false;
 		} );
-
 	return mainRowMatch || subRowMatch;
 };

@@ -57,7 +57,7 @@ export const StepTwo = ( {
 						handleStepChange( 'forward' );
 						importProduct();
 					} }
-					className="relative inline-flex items-center rounded-md bg-sky-500 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-sky-400"
+					className="relative inline-flex items-center rounded-md bg-red-500 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-sky-400"
 				>
 					<span>IMPORT</span>
 					<ArrowRightCircleIcon
