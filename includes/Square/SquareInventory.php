@@ -89,7 +89,7 @@ class SquareInventory extends SquareHelper
     {
         $product_id = $product['id'] ?? null;
         $product['inventory_count'] = $inventory_counts[$product_id] ?? 'Not Available';
-    
+
         if (isset($product['item_data']['variations'])) {
             foreach ($product['item_data']['variations'] as &$variation) {
                 $variation_id = $variation['id'] ?? null;
@@ -107,7 +107,7 @@ class SquareInventory extends SquareHelper
             }
             unset($variation);
         }
-    
+
         if (isset($product['item_data']['image_ids'])) {
             $product['item_data']['image_urls'] = array_map(
                 fn ($id) => $image_urls[$id] ?? null,
@@ -352,9 +352,11 @@ class SquareInventory extends SquareHelper
 
             if ($response['success'] && isset($response['data']['counts'])) {
                 foreach ($response['data']['counts'] as $count) {
-                    $object_id = $count['catalog_object_id'];
-                    $quantity = $count['quantity'] ?? '0';
-                    $inventory_counts[$object_id] = $quantity;
+                    if ($count['state'] === 'IN_STOCK') {
+                        $object_id = $count['catalog_object_id'];
+                        $quantity = $count['quantity'] ?? '0';
+                        $inventory_counts[$object_id] = $quantity;
+                    }
                 }
             } else {
                 foreach ($chunk as $id) {
@@ -365,7 +367,6 @@ class SquareInventory extends SquareHelper
 
         return $inventory_counts;
     }
-
     /**
      * Retrieves all categories from Square.
      *

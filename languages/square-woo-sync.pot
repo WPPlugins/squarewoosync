@@ -1,14 +1,14 @@
 # Copyright (c) 2024 Liam Hillier. All Rights Reserved.
 msgid ""
 msgstr ""
-"Project-Id-Version: Square Sync for Woocommerce 3.0.0\n"
+"Project-Id-Version: Square Sync for Woocommerce 3.0.1\n"
 "Report-Msgid-Bugs-To: https://github.com/LiamHillier/square-woo-sync/issues\n"
 "Last-Translator: liam@pixeldev.com.au\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2024-06-30T12:48:46+10:00\n"
+"POT-Creation-Date: 2024-07-09T16:36:19+10:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: squarewoosync\n"
@@ -19,6 +19,7 @@ msgid "Square Sync for Woocommerce"
 msgstr ""
 
 #. Plugin URI of the plugin
+#. Author URI of the plugin
 #: squarewoosync.php
 msgid "https://squaresyncforwoo.com"
 msgstr ""
@@ -30,12 +31,7 @@ msgstr ""
 
 #. Author of the plugin
 #: squarewoosync.php
-msgid "Pixeldev"
-msgstr ""
-
-#. Author URI of the plugin
-#: squarewoosync.php
-msgid "https://pixeldev.com.au"
+msgid "SquareSync for Woo"
 msgstr ""
 
 #: includes/Abstracts/RESTController.php:38

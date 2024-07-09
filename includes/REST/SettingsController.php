@@ -270,6 +270,7 @@ class SettingsController extends RESTController
     {
         $settings = get_option('square-woo-sync_settings', []);
         unset($settings['access_token']);
+        unset($settings['location']);
         update_option('square-woo-sync_settings', $settings);
 
         return rest_ensure_response(['message' => 'Access token removed successfully']);
