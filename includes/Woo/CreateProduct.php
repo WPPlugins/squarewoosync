@@ -114,83 +114,103 @@ class CreateProduct
     global $wpdb;
     $product_id = $product->get_id();
 
-    $all_attribute_options = [];
-
-    foreach ($wc_product_data['variations'] as $variation) {
-      if (empty($variation['attributes'])) {
-        // Fallback attribute name, assuming 'type' is a valid attribute
-        $fallbackAttributeName = 'option';
-        // Use variation's name as the option for the fallback attribute
-        $all_attribute_options[$fallbackAttributeName][] = $variation['name'];
-      } else {
-        foreach ($variation['attributes'] as $attribute) {
-          $all_attribute_options[$attribute['name']][] = $attribute['option'];
-        }
-      }
+    // Get the product meta data
+    $square_product_id = get_post_meta($product_id, 'square_product_id', true);
+    $update_only = false;
+    // Output the square_product_id
+    if (!empty($square_product_id)) {
+      $update_only = true;
     }
 
-    // Make sure options are unique and set them for product-level attributes
-    $variation_attributes = [];
-    foreach ($all_attribute_options as $name => $options) {
-      $attribute_id = $this->get_or_create_global_attribute($name);
+    if (!$update_only) {
 
-      if ($attribute_id !== false) {
-        $attribute = new \WC_Product_Attribute();
-        $attribute->set_id($attribute_id);
-        $attribute->set_name('pa_' . wc_sanitize_taxonomy_name($name));
+      $all_attribute_options = [];
 
-        $term_ids = array();
-        foreach ($options as $option) {
-          $term_id = $this->get_or_create_attribute_term($name, $option);
-
-          if ($term_id !== false) {
-            $term_ids[] = $term_id;
+      foreach ($wc_product_data['variations'] as $variation) {
+        if (empty($variation['attributes'])) {
+          // Fallback attribute name, assuming 'type' is a valid attribute
+          $fallbackAttributeName = 'option';
+          // Use variation's name as the option for the fallback attribute
+          $all_attribute_options[$fallbackAttributeName][] = $variation['name'];
+        } else {
+          foreach ($variation['attributes'] as $attribute) {
+            $all_attribute_options[$attribute['name']][] = $attribute['option'];
           }
         }
-
-        $attribute->set_options($term_ids);
-        $attribute->set_visible(true);
-        $attribute->set_variation(true);
-        $variation_attributes[] = $attribute;
       }
+
+      // Make sure options are unique and set them for product-level attributes
+      $variation_attributes = [];
+      foreach ($all_attribute_options as $name => $options) {
+        $attribute_id = $this->get_or_create_global_attribute($name);
+
+        if ($attribute_id !== false) {
+          $attribute = new \WC_Product_Attribute();
+          $attribute->set_id($attribute_id);
+          $attribute->set_name('pa_' . wc_sanitize_taxonomy_name($name));
+
+          $term_ids = array();
+          foreach ($options as $option) {
+            $term_id = $this->get_or_create_attribute_term($name, $option);
+
+            if ($term_id !== false) {
+              $term_ids[] = $term_id;
+            }
+          }
+
+          $attribute->set_options($term_ids);
+          $attribute->set_visible(true);
+          $attribute->set_variation(true);
+          $variation_attributes[] = $attribute;
+        }
+      }
+
+      // Get existing attributes and merge them with the new variation attributes
+      $existing_attributes = $product->get_attributes();
+      foreach ($existing_attributes as $name => $existing_attribute) {
+        if (!$existing_attribute->get_variation()) {
+          $variation_attributes[] = $existing_attribute; // Preserve non-variation attributes
+        }
+      }
+
+      $product->set_attributes($variation_attributes);
+      $product->save(); // Save to get ID for variations
     }
 
-    // Get existing attributes and merge them with the new variation attributes
-    $existing_attributes = $product->get_attributes();
-    foreach ($existing_attributes as $name => $existing_attribute) {
-      if (!$existing_attribute->get_variation()) {
-        $variation_attributes[] = $existing_attribute; // Preserve non-variation attributes
-      }
-    }
-
-    $product->set_attributes($variation_attributes);
-    $product->save(); // Save to get ID for variations
-
-    // Direct SQL to get variation IDs and SKUs
-    $sql = "SELECT post_id, meta_value as sku FROM {$wpdb->postmeta} 
-              WHERE post_id IN (
-                  SELECT ID FROM {$wpdb->posts} 
-                  WHERE post_parent = %d AND post_type = 'product_variation'
-              ) AND meta_key = '_sku'";
+    // Direct SQL to get variation IDs and their square_product_id
+    $sql = "SELECT post_id, meta_value as square_product_id FROM {$wpdb->postmeta} 
+    WHERE post_id IN (
+        SELECT ID FROM {$wpdb->posts} 
+        WHERE post_parent = %d AND post_type = 'product_variation'
+    ) AND meta_key = 'square_product_id'";
 
     $current_variations = $wpdb->get_results($wpdb->prepare($sql, $product_id), ARRAY_A);
 
-    // Extract SKUs and their corresponding post IDs
-    $current_skus = array_column($current_variations, 'sku', 'post_id');
+    // Extract square_product_ids and their corresponding post IDs
+    $current_square_ids = array_column($current_variations, 'square_product_id', 'post_id');
 
     // Unset the original variations array as it's no longer needed
     unset($current_variations);
 
-    $imported_skus = array_column($wc_product_data['variations'], 'sku');
+    $imported_square_ids = array_column($wc_product_data['variations'], 'variation_square_id');
 
-    foreach ($current_skus as $variation_id => $sku) {
-      if (!in_array($sku, $imported_skus)) {
+    foreach ($current_square_ids as $variation_id => $square_id) {
+      if (!in_array($square_id, $imported_square_ids)) {
         wp_delete_post($variation_id, true);
       }
     }
 
-    // Unset variables that are no longer needed
-    unset($current_skus, $imported_skus);
+    // Retrieve the parent product ID and parent SKU
+    $parent_product_id = $product->get_id();
+    $parent_sku = $product->get_sku();
+
+    // Collect all SKUs from the provided variations data
+    $provided_variation_skus = [];
+    foreach ($wc_product_data['variations'] as $variation_data) {
+      if (!empty($variation_data['sku'])) {
+        $provided_variation_skus[] = $variation_data['sku'];
+      }
+    }
 
     foreach ($wc_product_data['variations'] as $variation_data) {
       $existing_variation_id = null;
@@ -200,7 +220,7 @@ class CreateProduct
         'post_type' => 'product_variation',
         'post_status' => 'publish',
         'posts_per_page' => -1,
-        'post_parent' => $product->get_id(), // Limit search to variations of this product
+        'post_parent' => $parent_product_id, // Limit search to variations of this product
         'meta_query' => array(
           array(
             'key' => 'square_product_id',
@@ -211,16 +231,24 @@ class CreateProduct
       );
 
       $existing_variations = get_posts($args);
+
       if (!empty($existing_variations)) {
         $existing_variation_id = $existing_variations[0]; // Assuming there's only one match
       }
 
       // Use the existing variation ID if found, or create a new variation
       $variation = $existing_variation_id ? wc_get_product($existing_variation_id) : new \WC_Product_Variation();
-      $variation->set_parent_id($product->get_id());
 
+      $variation->set_parent_id($parent_product_id);
+
+      // Set SKU for variation if it doesn't match parent's SKU or any other variation SKU
       if (!empty($variation_data['sku'])) {
-        $variation->set_sku($variation_data['sku']);
+        if ($variation_data['sku'] !== $parent_sku && count(array_keys($provided_variation_skus, $variation_data['sku'])) === 1) {
+          $variation->set_sku($variation_data['sku']);
+          error_log('Set SKU for variation: ' . $variation_data['sku']);
+        } else {
+          error_log('Variation SKU matches parent SKU or another variation SKU, not setting SKU for variation.');
+        }
       }
 
       if (isset($data_to_import['stock']) && $data_to_import['stock'] && isset($variation_data['stock'])) {
@@ -232,22 +260,31 @@ class CreateProduct
         $variation->set_regular_price($variation_data['price']);
       }
 
-      $variation_attributes = [];
+      if (!$update_only) {
+        $variation_attributes = [];
 
-      if (empty($variation_data['attributes'])) {
-        $default_attr_slug = 'attribute_pa_option';
-        $variation_attributes[$default_attr_slug] = sanitize_title($variation_data['name']);
-      } else {
-        foreach ($variation_data['attributes'] as $attribute) {
-          $attr_slug = 'attribute_pa_' . sanitize_title($attribute['name']);
-          $variation_attributes[$attr_slug] = sanitize_title($attribute['option']);
+        if (empty($variation_data['attributes'])) {
+          $default_attr_slug = 'attribute_pa_option';
+          $variation_attributes[$default_attr_slug] = sanitize_title($variation_data['name']);
+        } else {
+          foreach ($variation_data['attributes'] as $attribute) {
+            $attr_slug = 'attribute_pa_' . sanitize_title($attribute['name']);
+            $variation_attributes[$attr_slug] = sanitize_title($attribute['option']);
+          }
         }
+
+        $variation->set_attributes($variation_attributes);
       }
 
-      $variation->set_attributes($variation_attributes);
       $variation->update_meta_data('square_product_id', $variation_data['variation_square_id']);
       $variation->save();
+
+      // Add the new variation SKU to the list to ensure uniqueness across iterations
+      if ($variation->get_sku()) {
+        $provided_variation_skus[] = $variation->get_sku();
+      }
     }
+
 
     $product->save();
   }

@@ -11,7 +11,7 @@
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         3.0.1
+ * Version:         3.0.2
  * Requires at least: 5.4
  * Requires PHP:      7.4
  *
@@ -24,7 +24,7 @@ if (!defined('ABSPATH')) {
 
 final class SquareWooSync
 {
-    const VERSION = '3.0.1';
+    const VERSION = '3.0.2';
     const SLUG = 'squarewoosync';
 
     private $container = [];
