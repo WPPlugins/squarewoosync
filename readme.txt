@@ -2,9 +2,9 @@
 Contributors: pixeldevsau, squarewoosync
 Tags: square,inventory sync,woocommerce,woocommerce square,square import
 Requires at least: 5.4
-Tested up to: 6.5
+Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 3.0.2
+Stable tag: 3.0.3
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -113,6 +113,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 3.0.3 =
+* Tested up to WordPress version 6.6 
+
 = 3.0.2 = 
 * Fix issue with syncing when variation has no unique sku
 
