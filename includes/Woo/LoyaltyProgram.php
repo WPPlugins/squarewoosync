@@ -14,32 +14,6 @@ if (!defined('ABSPATH')) {
  */
 class LoyaltyProgram
 {
-
-    //  /**
-    //  * Constructor.
-    //  */
-    // public function __construct()
-    // {
-    //     add_action('init', array($this, 'init_loyalty'));
-    // }
-
-    // /**
-    //  * Initialize WooCommerce Product hooks.
-    //  */
-    // public function init_loyalty()
-    // {
-    //     add_action('enqueue_block_assets', array($this, 'enqueue_block_assets'));
-    // }
-
-    // public function enqueue_block_assets() {
-    //     wp_enqueue_script(
-    //         'square-loyalty-block',
-    //         plugins_url('/build/blocks/loyalty.js', dirname(__FILE__, 2)), // Adjust path as necessary
-    //         array('wc-checkout-blocks'),
-    //         filemtime(plugin_dir_path(dirname(__FILE__, 2)) . '/build/blocks/loyalty.js')
-    //     );
-    // }
-
     /**
      * Get Loyalty Accounts
      *

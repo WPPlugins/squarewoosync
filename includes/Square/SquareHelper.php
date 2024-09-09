@@ -14,6 +14,8 @@ class SquareHelper
     private $access_token;
     private $encryption_key = 'EE8E1E71AA6E692DB5B7C6E2AEB7D';
     private $api_base_url = 'https://connect.squareup.com/v2'; // Base URL for Square API
+    private static $request_queue = [];
+    private static $processing = false;
 
     /**
      * Constructor.
@@ -24,7 +26,7 @@ class SquareHelper
     }
 
     /**
-     * Makes a request to the Square API.
+     * Makes a request to the Square API with exponential backoff.
      * 
      * @param string $endpoint The API endpoint.
      * @param string $method   The request method.
@@ -40,7 +42,7 @@ class SquareHelper
         $args = [
             'method'    => $method,
             'headers'   => [
-                'Authorization' => 'Bearer ' . $token,
+                'Authorization' => 'Bearer ' . esc_attr($token),
                 'Content-Type'  => 'application/json',
                 'Accept'        => 'application/json',
             ],
@@ -48,22 +50,90 @@ class SquareHelper
             'data_format' => 'body',
         ];
 
-        $response = wp_remote_request($url, $args);
+        $max_retries = 5;
+        $retry_count = 0;
+        $response = null;
+
+        do {
+            $response = wp_remote_request(esc_url_raw($url), $args);
+            $code = wp_remote_retrieve_response_code($response);
+
+            if ($code >= 200 && $code < 300) {
+                break;
+            }
+
+            if ($retry_count < $max_retries) {
+                sleep(pow(2, $retry_count)); // Exponential backoff
+            }
+
+            $retry_count++;
+        } while ($retry_count <= $max_retries);
+
         $body = wp_remote_retrieve_body($response);
-        $code = wp_remote_retrieve_response_code($response);
 
         if (is_wp_error($response)) {
-            error_log('WP_Error: ' . $response->get_error_message());
+            error_log(esc_html__('WP_Error: ', 'square-woo-sync') . $response->get_error_message());
             return ['success' => false, 'error' => $response->get_error_message()];
         }
 
         if ($code >= 200 && $code < 300) {
             return ['success' => true, 'data' => json_decode($body, true)];
         } else {
-            $error_message = "Square API request failed. Status Code: $code. Response: $body";
+            $error_message = sprintf(esc_html__('Square API request failed. Status Code: %s. Response: %s', 'square-woo-sync'), $code, $body);
             error_log($error_message);
             return ['success' => false, 'error' => $error_message];
         }
+    }
+
+    /**
+     * Adds a request to the queue.
+     * 
+     * @param string $endpoint The API endpoint.
+     * @param string $method   The request method.
+     * @param mixed  $body     The request body.
+     * @param string $op_token Optional token for the request.
+     * @param callable $callback A callback function to handle the response.
+     */
+    public static function queue_request($endpoint, $method = 'GET', $body = null, $op_token = null, callable $callback = null)
+    {
+        self::$request_queue[] = [
+            'endpoint' => $endpoint,
+            'method' => $method,
+            'body' => $body,
+            'op_token' => $op_token,
+            'callback' => $callback
+        ];
+
+        self::process_queue();
+    }
+
+    /**
+     * Processes the queued requests.
+     */
+    private static function process_queue()
+    {
+        if (self::$processing) {
+            return;
+        }
+
+        self::$processing = true;
+
+        while (!empty(self::$request_queue)) {
+            $request = array_shift(self::$request_queue);
+            $square_helper = new self();
+            $response = $square_helper->square_api_request(
+                $request['endpoint'],
+                $request['method'],
+                $request['body'],
+                $request['op_token']
+            );
+
+            if (is_callable($request['callback'])) {
+                call_user_func($request['callback'], $response);
+            }
+        }
+
+        self::$processing = false;
     }
 
     /**
@@ -93,7 +163,7 @@ class SquareHelper
         $iv = openssl_random_pseudo_bytes(openssl_cipher_iv_length('aes-256-cbc'));
         $encrypted = openssl_encrypt($token, 'aes-256-cbc', $this->encryption_key, 0, $iv);
         if ($encrypted === false) {
-            error_log('Encryption failed.');
+            error_log(esc_html__('Encryption failed.', 'square-woo-sync'));
             return false;
         }
 
@@ -120,13 +190,13 @@ class SquareHelper
         $encrypted_data = hex2bin($hexEncrypted_data);
 
         if ($iv === false || $encrypted_data === false) {
-            error_log('Decryption setup failed.');
+            error_log(esc_html__('Decryption setup failed.', 'square-woo-sync'));
             return false;
         }
 
         $decrypted = openssl_decrypt($encrypted_data, 'aes-256-cbc', $this->encryption_key, 0, $iv);
         if ($decrypted === false) {
-            error_log('Decryption failed.');
+            error_log(esc_html__('Decryption failed.', 'square-woo-sync'));
             return false;
         }
 
@@ -161,7 +231,7 @@ class SquareHelper
         if ($response['success']) {
             return $response['data'];
         } else {
-            error_log('Failed to get Square item details: ' . $response['error']);
+            error_log(esc_html__('Failed to get Square item details: ', 'square-woo-sync') . $response['error']);
             return ['success' => false, 'error' => $response['error']];
         }
     }
@@ -176,8 +246,6 @@ class SquareHelper
     public function update_square_product($woo_data, $square_data, $data_to_import)
     {
         $idempotency_key = uniqid('sq_', true);
-
-        error_log(json_encode($square_data));
 
         // Update product details
         if (isset($data_to_import['title']) && $data_to_import['title'] === true) {
@@ -206,10 +274,12 @@ class SquareHelper
             }
         }
 
+
         $body = [
             'idempotency_key' => $idempotency_key,
             'object' => $square_data
         ];
+
         $product_update_status = $this->square_api_request("/catalog/object", 'POST', $body);
 
         return [
@@ -229,25 +299,25 @@ class SquareHelper
         if (empty($woo_variations)) {
             return;
         }
-    
+
         // Map WooCommerce variations using 'square_id' as key
         $woo_variation_map = array_column($woo_variations, null, 'square_id');
-        
+
         // Check if $square_variations is already an array of arrays
         if (!isset($square_variations[0]) || !is_array($square_variations[0])) {
             // If not, wrap it in an array
             $square_variations = array($square_variations);
         }
-    
+
         // Now $square_variations is guaranteed to be an array of arrays
-        foreach ($square_variations as &$variation) {            
+        foreach ($square_variations as &$variation) {
             // Update the variation if it exists in the WooCommerce variation map
             if (isset($woo_variation_map[$variation['id']])) {
                 $this->update_simple_product_variation($variation, $woo_variation_map[$variation['id']], $data_to_import);
             }
         }
     }
-    
+
 
     /**
      * Updates inventory in Square.
@@ -305,7 +375,8 @@ class SquareHelper
     private function update_simple_product_variation(&$square_variation, $woo_variation, $data_to_import)
     {
         if (isset($data_to_import['price']) && $data_to_import['price'] === true) {
-            $square_variation['item_variation_data']['price_money']['amount'] = floatval($woo_variation['price']) * 100;
+            // Ensure the amount is properly rounded and cast to an integer
+            $square_variation['item_variation_data']['price_money']['amount'] = intval(round(floatval($woo_variation['price']) * 100));
         }
         if (isset($data_to_import['sku']) && $data_to_import['sku'] === true) {
             $square_variation['item_variation_data']['sku'] = $woo_variation['sku'];
@@ -361,6 +432,4 @@ class SquareHelper
 
         return $inventory;
     }
-
-
 }

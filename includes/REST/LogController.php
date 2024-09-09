@@ -78,9 +78,6 @@ class LogController extends RESTController
             foreach ($logs as $key => $log) {
                 // Check if 'context' exists and is not empty
                 if (isset($log['context']) && !empty($log['context'])) {
-                    // Unserialize the context field to PHP array/object
-                    // maybe_unserialize is a WordPress function that safely unserializes data,
-                    // returning the original data if it was not serialized.
                     $logs[$key]['context'] = maybe_unserialize($log['context']);
                 }
             }
@@ -90,7 +87,7 @@ class LogController extends RESTController
         }
     
         // If logs are not set or an empty array, signify an error with a 501 status code
-        return rest_ensure_response(['logs' => 'Unable to retrieve logs', 'status' => 501]);
+        return rest_ensure_response(['logs' => esc_html__('Unable to retrieve logs', 'squarewoosync'), 'status' => 501]);
     }
     
 
@@ -106,28 +103,29 @@ class LogController extends RESTController
         $logger = new Logger();
 
         try {
-            $log = $request->get_param('log');
+            $log = array_map('sanitize_text_field', $request->get_param('log'));
 
             if (!isset($log['type'], $log['message'], $log['context'])) {
-                $logger->log('error', "Invalid log parameters");
+                $logger->log('error', esc_html__('Invalid log parameters', 'squarewoosync'));
                 return new WP_REST_Response(
-                    new WP_Error(400, 'invalid_log_parameters', "Log parameters are missing or incomplete"),
+                    new WP_Error(400, 'invalid_log_parameters', esc_html__('Log parameters are missing or incomplete', 'squarewoosync')),
                     400
                 );
             }
 
             $logger->log($log['type'], $log['message'], $log['context']);
-            return new WP_REST_Response(['message' => 'success'], 200); // Proper JSON response
+            return new WP_REST_Response(['message' => esc_html__('success', 'squarewoosync')], 200);
         } catch (\InvalidArgumentException $e) {
-            $logger->log('error', "Invalid argument: " . $e->getMessage());
+            $logger->log('error', esc_html__('Invalid argument: ', 'squarewoosync') . $e->getMessage());
             return new WP_REST_Response(
-                new WP_Error(400, 'invalid_argument', $e->getMessage()),
+                new WP_Error(400, 'invalid_argument', esc_html($e->getMessage())),
                 400
             );
         } catch (\Exception $e) {
-            $logger->log('error', "Exception encountered: " . $e->getMessage());
+            $logger->log('error', esc_html__('Exception encountered: ', 'squarewoosync') . $e->getMessage());
+
             return new WP_REST_Response(
-                new WP_Error(500, 'internal_server_error', $e->getMessage()),
+                new WP_Error(500, 'internal_server_error', esc_html($e->getMessage())),
                 500
             );
         }

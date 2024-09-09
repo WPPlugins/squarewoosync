@@ -31,6 +31,8 @@ class Installer
         // Register and create tables.
         $this->create_tables();
 
+        // Initialize and schedule the cron job.
+        $this->init_cron();
     }
 
     /**
@@ -67,6 +69,50 @@ class Installer
                     "category" => false,
                     "price" => false,
                 ),
+                'orders' => [
+                    'enabled' => false,
+                    'stage' => 'processing'
+                ],
+                'cron' => [
+                    'enabled' => false,
+                    'source' => 'square',
+                    'schedule' => 'hourly',
+                    'batches' => 30,
+                    'data_to_import' => [
+                        'stock' => false,
+                        'sku' => false,
+                        'title' => false,
+                        'description' => false,
+                        'images' => false,
+                        'category' => false,
+                        'price' => false
+                    ]
+                ],
+                'customers' => [
+                    'isFetching' => 0,
+                    'roleMappings' => [],
+                    'filters' => ['group' => 0, 'segment' => 0 ],
+                    'auto' => [
+                        'squareWoo' => [
+                            'is_active' =>  false,
+                            'first_name'=> false,
+                            'last_name'=> false,
+                            'phone'=> false,
+                            'role'=> false,
+                            'address'=> false,
+                        ],
+                        'wooSquare' => [
+                            'is_active' => false,
+                            'first_name' => false,
+                            'last_name' => false,
+                            'phone' => false,
+                            'role' => false,
+                            'address' => false,
+                        ]
+                    ]
+                ],
+                'exportStatus' => 0,
+                'exportResults' => null,
                 'exportSynced' => 1,
             ));
         }
@@ -118,8 +164,49 @@ class Installer
             require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
             dbDelta($sql);
         }
+
+        $customers_table_name = $wpdb->prefix . 'square_woo_customers';
+        $safe_customers_table_name = esc_sql($customers_table_name);
+        $charset_collate = $wpdb->get_charset_collate();
+
+        // Check if the table exists
+        $table_exists = $wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $wpdb->esc_like($safe_customers_table_name))) === $safe_customers_table_name;
+
+        if (!$table_exists) {
+            // Create the table if it does not exist
+            $sql = "CREATE TABLE `$customers_table_name` (
+                id INT NOT NULL AUTO_INCREMENT,
+                first_name VARCHAR(255),
+                last_name VARCHAR(255),
+                email VARCHAR(100) NOT NULL,
+                source VARCHAR(50) NOT NULL,
+                group_ids VARCHAR(100) DEFAULT 'N/A',
+                group_names VARCHAR(255) DEFAULT 'N/A', -- Add the new column for group names
+                role VARCHAR(100) DEFAULT 'N/A',
+                status BOOLEAN DEFAULT 0,
+                square_customer_id VARCHAR(255),
+                PRIMARY KEY (id)
+            ) $charset_collate;";
+
+            require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
+            dbDelta($sql);
+        }
     }
 
+
+    /**
+     * Initialize and schedule the cron job.
+     *
+     * @since 0.0.1
+     *
+     * @return void
+     */
+    private function init_cron(): void
+    {
+        // Assuming your CronManager takes care of checking if the cron job is already scheduled
+        $cronManager = new CronManager();
+        $cronManager->maybe_schedule_cron();
+    }
 
 
     /**
@@ -131,10 +218,10 @@ class Installer
      */
     public function add_version(): void
     {
-        $installed = get_option(Keys::SQUAREWOOSYNC_INSTALLED);
+        $installed = get_option(Keys::SquareWooSync_INSTALLED);
 
         if (!$installed) {
-            update_option(Keys::SQUAREWOOSYNC_INSTALLED, time());
+            update_option(Keys::SquareWooSync_INSTALLED, time());
         }
 
         update_option(Keys::SQUAREWOOSYNC_VERSION, SQUAREWOOSYNC_VERSION);

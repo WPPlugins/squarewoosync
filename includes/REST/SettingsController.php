@@ -161,6 +161,12 @@ class SettingsController extends RESTController
      */
     public function export_to_square(): WP_REST_Response
     {
+        $response_obj = null;
+        $license_message = null;
+
+        $license_key = get_option("SquareWooSync_lic_Key");
+        $lice_email = get_option("SquareWooSync_lic_email");
+
 
         $existing_options = get_option('square-woo-sync_settings', array());
         $existing_options['exportStatus'] = 1;
@@ -190,14 +196,13 @@ class SettingsController extends RESTController
             $import = new WooImport();
 
             if (isset($existing_options['exportSynced']) && $existing_options['exportSynced'] === 0) {
-                $res = $import->import_products([], 0);
+                $res = $import->import_products([], 0, $uniqueProcessId);
             } else {
-                $res = $import->import_products([], 1);
+                $res = $import->import_products([], 1, $uniqueProcessId);
             }
 
 
             sleep(5);
-            error_log('Starting inventory update');
             $this->update_inventory_for_all_products($import);
 
             // Log the success message and store the results in WP options.
@@ -241,7 +246,7 @@ class SettingsController extends RESTController
     // Set a new access token
     public function set_access_token(WP_REST_Request $request): WP_REST_Response
     {
-        $token = $request->get_param('access_token');
+        $token = sanitize_text_field($request->get_param('access_token'));
         $squareHelper = new SquareHelper();
 
         if (!$squareHelper->is_token_valid($token)) {
@@ -286,7 +291,7 @@ class SettingsController extends RESTController
             $error_message = 'Error retrieving plugin settings.';
             $response = new WP_REST_Response(['error' => $error_message], 500);
         } else {
-            $requested_setting = $request->get_param('setting');
+            $requested_setting = sanitize_text_field($request->get_param('setting'));
             if (!empty($requested_setting) && isset($settings[$requested_setting])) {
                 $value = $settings[$requested_setting];
                 // Check if the requested setting is "access_token"
@@ -324,7 +329,7 @@ class SettingsController extends RESTController
             }
 
 
-            $next_run_gmt = wp_next_scheduled('square_woo_sync_pro_cron_hook');
+            $next_run_gmt = wp_next_scheduled('square-woo-sync_pro_cron_hook');
             $next_run_local = $next_run_gmt ? get_date_from_gmt(date('Y-m-d H:i:s', $next_run_gmt), 'M j, Y g:i A') : 'Not scheduled';
             $current_time_gmt = current_time('timestamp', true);
             $schedule = $current_settings['cron']['schedule'] ?? '';
@@ -411,14 +416,11 @@ class SettingsController extends RESTController
             return rest_ensure_response($error_response);
         }
 
-
         // Check if 'cron' key exists in params
         if (array_key_exists('cron', $params)) {
             $cronManager = new CronManager();
             $cronManager->update_cron($params['cron']['enabled'], $params['cron']['schedule']);
         }
-
-
 
         $updated = [];
         foreach ($params as $key => $value) {
@@ -427,9 +429,6 @@ class SettingsController extends RESTController
         }
 
         update_option('square-woo-sync_settings', $current_settings);
-
-
-
 
         if ($updated === false) {
             $error_response = new WP_Error('update_option_error', 'Failed to update settings.', ['status' => 500]);

@@ -1,14 +1,14 @@
-=== Square Sync for Woocommerce ===
+=== Square Sync for WooCommerce | Comprehensive Data Sync Between Square and WooCommerce ===
 Contributors: pixeldevsau, squarewoosync
 Tags: square,inventory sync,woocommerce,woocommerce square,square import
 Requires at least: 5.4
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 3.0.3
+Stable tag: 4.0.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Easily Sync your WooCommerce Square data in real-time with Square Sync for WooCommerce.
+Easily Sync your WooCommerce and Square data in real-time with SquareSync for Woo.
 
 == Description ==
 **Square Sync for Woocommerce** serves as your comprehensive tool for managing inventory, orders, and transactions between your WooCommerce and Square setups. This plugin is designed to streamline your operations, enhance efficiency, and ensure your sales channels are perfectly aligned. With features aimed at simplicity and real-time updates for PRO users, it guarantees a seamless and accurate shopping experience for your customers.
@@ -37,7 +37,7 @@ For more information on installation and setup visit our [Documentation](https:/
 
 ## SquareSync for Woocommerce PRO Features:
 
-- **Real-Time Inventory Updates:** Keep your inventory, orders, and transactions aligned in real-time to prevent overselling and discrepancies.
+- **Real-Time Data Updates:** Keep your product data, orders, and transactions aligned in real-time to prevent overselling and discrepancies.
 
 - **Update Scheduler:** Keep your data updated on a re-occuring interval. Choose your data, your update frequency, your primary source and let SquareSync for Woocommerce handle the rest.
 
@@ -52,6 +52,9 @@ For more information on installation and setup visit our [Documentation](https:/
 - **Export to Square:** Export existing Woocommerce products to Square, perfect for existing Woocommerce Stores.
 
 - **Hierarchical Category Import:**  Effortlessly organize your products by mirroring your Square inventory structure on your WooCommerce site.
+
+- **Customers:**  Import, Export and link your existing Square customers to WooCommerce. Map Square Groups to WordPress roles and more
+
 
 - **Dedicated Customer Support:** Our support team is always ready to assist you with any questions or issues, ensuring a smooth and hassle-free experience.
 
@@ -72,6 +75,11 @@ Learn more at [squaresyncforwoo.com](https://squaresyncforwoo.com/)
 
 SquareSync for Woocommerce is the ultimate tool for small business owners aiming to enhance their online presence and operational efficiency. It simplifies product management, saving time and minimizing errors. By supporting your business's growth and improving service quality, SquareSync for Woocommerce helps you stand out in a competitive market.
 
+## As mentioned in
+- [WooCommerce Inventory Management Software | Wptowp](https://wptowp.com/blog/woocommerce-inventory-management-squaresync/)
+- [SquareSync for Woo review by WP Mayor](https://wpmayor.com/squaresync-for-woo-review/)
+
+
 == Installation ==
 
 1. Download the SquareSync for Woocommerce plugin from the WordPress repository.
@@ -84,6 +92,8 @@ Our plugin seamlessly integrates with [Square](https://squareup.com), a comprehe
 
 Square's Terms of Service: [View Terms](https://squareup.com/au/en/legal/general/ua)
 Square's Privacy Policy: [View Policy](https://squareup.com/au/en/legal/general/privacy)
+
+
 
 == Frequently Asked Questions ==
 
@@ -113,6 +123,11 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 4.0.0 =
+* Improvements in retreiving Square products
+* Customers Dashboard Implementation
+* Toggle switch to only show products from set location
+
 = 3.0.3 =
 * Tested up to WordPress version 6.6 
 

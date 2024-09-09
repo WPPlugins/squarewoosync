@@ -71,7 +71,7 @@ class SquareInventory extends SquareHelper
             return $square_products;
         } catch (\Exception $e) {
             error_log('Error in SquareInventory::retrieve_inventory: ' . $e->getMessage());
-            return ['error' => 'Failed to retrieve inventory from Square.'];
+            return ['error' => esc_html__('Failed to retrieve inventory from Square.', 'square-woo-sync')];
         }
     }
 
@@ -98,8 +98,8 @@ class SquareInventory extends SquareHelper
                     foreach ($variation['item_variation_data']['item_option_values'] as &$option_value) {
                         $option_id = $option_value['item_option_id'];
                         $option_value_id = $option_value['item_option_value_id'];
-                        $option_value['option_name'] = $item_options[$option_id] ?? 'Unknown Option';
-                        $option_value['option_value'] = $item_option_values[$option_id][$option_value_id] ?? 'Unknown Value';
+                        $option_value['option_name'] = $item_options[$option_id] ?? esc_html__('Unknown Option', 'squarewoosync');
+                        $option_value['option_value'] = $item_option_values[$option_id][$option_value_id] ?? esc_html__('Unknown Value', 'squarewoosync');
                         unset($option_value['item_option_id'], $option_value['item_option_value_id']);
                     }
                     unset($option_value);
@@ -231,6 +231,7 @@ class SquareInventory extends SquareHelper
         $body = [
             'object_ids' => $square_ids
         ];
+        
         $response = $this->square_api_request($endpoint, $method, $body);
         return $response['data'];
     }
@@ -246,6 +247,7 @@ class SquareInventory extends SquareHelper
 
         $filtered_item = [
             'id' => $item['id'] ?? null,
+            'present_at_location_ids' => $item['present_at_location_ids'] ?? [],
             'item_data' => [
                 'categories' => $item['item_data']['categories'] ?? null,
                 'name' => $item['item_data']['name'] ?? null,
@@ -367,6 +369,7 @@ class SquareInventory extends SquareHelper
 
         return $inventory_counts;
     }
+
     /**
      * Retrieves all categories from Square.
      *

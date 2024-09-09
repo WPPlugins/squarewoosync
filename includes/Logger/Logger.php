@@ -1,5 +1,4 @@
 <?php
-
 namespace Pixeldev\SquareWooSync\Logger;
 
 if (!defined('ABSPATH')) {
@@ -59,7 +58,7 @@ class Logger
         global $wpdb;
         $table_name = $wpdb->prefix . 'square_woo_sync_logs';
 
-        // Ensure the table exists
+        // Ensure the table exists before processing the log queue
         if ($wpdb->get_var("SHOW TABLES LIKE '{$table_name}'") != $table_name) {
             error_log("Table '{$table_name}' does not exist.");
             return; // Exit if table does not exist
@@ -68,13 +67,12 @@ class Logger
         while (!$this->log_queue->isEmpty()) {
             $log_entry = $this->log_queue->dequeue();
 
-
             $result = $wpdb->insert(
                 $table_name,
                 [
                     'timestamp' => $log_entry['timestamp'],
                     'log_level' => $log_entry['level'],
-                    'message'   => $log_entry['message'],
+                    'message'   => sanitize_text_field($log_entry['message']),
                     'context'   => maybe_serialize($log_entry['context'])
                 ],
                 ['%s', '%s', '%s', '%s']
@@ -83,7 +81,6 @@ class Logger
             if ($result === false) {
                 error_log("Failed to insert log entry: " . $wpdb->last_error);
             } else {
-                // Check and maintain the log limit after each insert
                 $this->maintain_log_limit();
             }
         }
@@ -101,38 +98,16 @@ class Logger
         $log_limit = 1000; // Set your desired log limit
 
         // Count the current number of logs
-        $log_count = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM `$table_name`"));
+        $log_count = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM `$table_name`"));
 
         // Calculate how many rows to delete
-        $rows_to_delete = $log_count - $log_limit;
+        $rows_to_delete = (int) ($log_count - $log_limit);
 
         // If the number of rows exceeds the limit, delete the oldest entries
         if ($rows_to_delete > 0) {
             $wpdb->query($wpdb->prepare("DELETE FROM `$table_name` ORDER BY timestamp ASC LIMIT %d", $rows_to_delete));
         }
     }
-
-
-    /**
-     * Validates the table name against a list of known table names to prevent SQL injection.
-     *
-     * @param string $table_name The table name to validate.
-     * @return string|false The validated table name if valid, or false if invalid.
-     */
-    private function validate_table_name($table_name)
-    {
-        global $wpdb;
-        $known_table_names = [$wpdb->prefix . 'square_woo_sync_logs']; // Extend this list with known table names
-
-        // Return the table name if it's known and valid
-        if (in_array($table_name, $known_table_names)) {
-            return $table_name;
-        } else {
-            // Return false if the table name is not known or invalid
-            return false;
-        }
-    }
-
 
     /**
      * Retrieves log entries from the square_woo_sync_logs table.
@@ -143,7 +118,6 @@ class Logger
     public function get_square_woo_sync_logs($args = [])
     {
         global $wpdb;
-
 
         $defaults = [
             'limit'  => 50,
@@ -161,7 +135,7 @@ class Logger
         // Assuming log_level is the only condition
         if (!empty($args['level'])) {
             $where_clause = " WHERE log_level = %s";
-            $query_args[] = $args['level']; // Now $query_args has 1 element if 'level' is not empty
+            $query_args[] = $args['level'];
         }
 
         // Ensure 'limit' and 'offset' are integers to avoid SQL injection
@@ -175,7 +149,7 @@ class Logger
         ), ARRAY_A);
 
         if (null === $results) {
-            return new \WP_Error('database_error', 'Error fetching logs from the database.');
+            return new \WP_Error('database_error', esc_html__('Error fetching logs from the database.', 'squarewoosync'));
         }
 
         return $results;

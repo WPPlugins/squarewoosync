@@ -1,17 +1,17 @@
 <?php
 
 /**
- * Plugin Name:     Square Sync for Woocommerce
+ * Plugin Name:     Square Sync for WooCommerce | Comprehensive Data Sync Between Square and WooCommerce
  * Requires Plugins: woocommerce
  * Plugin URI:      https://squaresyncforwoo.com
- * Description:     Easily Sync your WooCommerce and Square data in real-time with the Square Sync for WooCommerce. Stock, titles, descriptions, orders and more. 
+ * Description:     Easily Sync your WooCommerce Square data in real-time with the SquareSync for Woo. Stock, titles, descriptions, orders and more. 
  * Author:          SquareSync for Woo
  * Author URI:      https://squaresyncforwoo.com
  * Text Domain:     squarewoosync
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         3.0.3
+ * Version:         4.0.0
  * Requires at least: 5.4
  * Requires PHP:      7.4
  *
@@ -24,7 +24,7 @@ if (!defined('ABSPATH')) {
 
 final class SquareWooSync
 {
-    const VERSION = '3.0.3';
+    const VERSION = '4.0.0';
     const SLUG = 'squarewoosync';
 
     private $container = [];
@@ -32,13 +32,13 @@ final class SquareWooSync
     private function __construct()
     {
         require_once __DIR__ . '/vendor/autoload.php';
-
         $this->define_constants();
 
         register_activation_hook(__FILE__, [$this, 'activate']);
         register_deactivation_hook(__FILE__, [$this, 'deactivate']);
 
         add_action('plugins_loaded', [$this, 'init_plugin']);
+        add_action('plugins_loaded', [$this, 'load_textdomain']);
     }
 
     public static function init()
@@ -90,8 +90,15 @@ final class SquareWooSync
         $this->includes();
         $this->init_hooks();
 
+
         do_action('SQUARE_WOO_SYNC_loaded');
     }
+
+    public function load_textdomain()
+    {
+        load_plugin_textdomain('squarewoosync', false, dirname(plugin_basename(__FILE__)) . '/languages');
+    }
+
 
     public function activate()
     {
@@ -100,12 +107,14 @@ final class SquareWooSync
 
     public function deactivate()
     {
+        $cron_manager = new \Pixeldev\SquareWooSync\Cron\CronManager();
+        $cron_manager->stop_cron();
     }
 
     public function woocommerce_missing_notice()
     {
         echo '<div class="notice notice-error"><p>';
-        echo 'SquareWooSync requires WooCommerce to be installed and activated.';
+        echo esc_html__('SquareWooSync requires WooCommerce to be installed and activated.', 'squarewoosync');
         echo '</p></div>';
     }
 
@@ -128,14 +137,11 @@ final class SquareWooSync
         $this->container['assets'] = new Pixeldev\SquareWooSync\Assets\Manager();
         $this->container['rest_api'] = new Pixeldev\SquareWooSync\REST\Api();
         $this->container['sync_product'] = new Pixeldev\SquareWooSync\Woo\SyncProduct();
-
-
     }
 
     public function init_hooks()
     {
         add_filter('plugin_action_links_' . plugin_basename(__FILE__), [$this, 'plugin_action_links']);
-
 
         $settings = new \Pixeldev\SquareWooSync\REST\SettingsController();
         add_action('export_products_to_square', [$settings, 'handle_export_to_square']);
@@ -166,8 +172,14 @@ final class SquareWooSync
 
     public function plugin_action_links($links)
     {
-        $links[] = '<a href="' . admin_url('admin.php?page=squarewoosync#/settings/general') . '">' . __('Settings', 'squarewoosync') . '</a>';
-        $links[] = '<a href="https://squaresyncforwoo.com/documentation" target="_blank">' . __('Documentation', 'squarewoosync') . '</a>';
+        $settings_link = '<a href="' . esc_url(admin_url('admin.php?page=squarewoosync#/settings/general')) . '">' . esc_html__('Settings', 'squarewoosync') . '</a>';
+        $documentation_link = '<a href="' . esc_url('https://squaresyncforwoo.com/documentation') . '" target="_blank">' . esc_html__('Documentation', 'squarewoosync') . '</a>';
+
+        $pro_link = '<a href="' . esc_url('https://squaresyncforwoo.com/') . '" target="_blank">' . esc_html__('Go Pro', 'squarewoosync') . '</a>';
+
+        $links[] = $settings_link;
+        $links[] = $documentation_link;
+        $links[] = $pro_link;
 
         return $links;
     }
@@ -175,6 +187,12 @@ final class SquareWooSync
     static function square_woo_sync_uninstall()
     {
         global $wpdb;
+
+        require_once __DIR__ . '/includes/Cron/CronManager.php';
+
+        $cron_manager = new \Pixeldev\SquareWooSync\Cron\CronManager();
+        $cron_manager->stop_cron();
+
         $wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}square_woo_sync_logs");
         delete_option('square-woo-sync_settings');
         delete_option('square-woo-sync_installed');
@@ -182,42 +200,39 @@ final class SquareWooSync
     }
 }
 
-function square_woo_sync()
+function squarewoosync_init()
 {
     return SquareWooSync::init();
 }
 
-
-
 if (class_exists('SquareWooSync')) {
-    square_woo_sync();
+    squarewoosync_init();
     register_uninstall_hook(__FILE__, 'SquareWooSync::square_woo_sync_uninstall');
 }
 
 // Display the custom field in product variation settings
-add_action('woocommerce_product_after_variable_attributes', 'variation_settings_fields', 10, 3);
-function variation_settings_fields($loop, $variation_data, $variation)
+add_action('woocommerce_product_after_variable_attributes', 'squarewoosync_variation_settings_fields', 10, 3);
+function squarewoosync_variation_settings_fields($loop, $variation_data, $variation)
 {
     $square_product_id = get_post_meta($variation->ID, 'square_product_id', true);
 
     woocommerce_wp_text_input(
         array(
-            'id' => 'square_product_id[' . $variation->ID . ']',
-            'label' => __('Square Product ID', 'woocommerce'),
+            'id' => 'square_product_id[' . esc_attr($variation->ID) . ']',
+            'label' => esc_html__('Square Product ID', 'squarewoosync'),
             'placeholder' => '',
-            'description' => __('Enter the Square product ID here.', 'woocommerce'),
+            'description' => esc_html__('Enter the Square product ID here.', 'squarewoosync'),
             'desc_tip' => true,
-            'value' => $square_product_id
+            'value' => esc_attr($square_product_id)
         )
     );
 }
 
-add_action('woocommerce_save_product_variation', 'save_variation_settings_fields', 10, 2);
-function save_variation_settings_fields($post_id)
+add_action('woocommerce_save_product_variation', 'squarewoosync_save_variation_settings_fields', 10, 2);
+function squarewoosync_save_variation_settings_fields($post_id)
 {
     if (isset($_POST['square_product_id'][$post_id])) {
-        $square_product_id = $_POST['square_product_id'][$post_id];
+        $square_product_id = sanitize_text_field($_POST['square_product_id'][$post_id]);
         update_post_meta($post_id, 'square_product_id', esc_attr($square_product_id));
     }
 }
-

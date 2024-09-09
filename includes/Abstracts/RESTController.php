@@ -28,16 +28,29 @@ abstract class RESTController extends WP_REST_Controller
      *
      * @return bool|WP_Error
      */
-    public function check_permission()
-    {
-        // Implement permission logic, return true if permission granted, otherwise WP_Error
-        if (current_user_can('manage_options')) {
+    public function check_permission($request) {
+        // Verify nonce
+        $nonce = $request->get_header('nonce');
+        if (!wp_verify_nonce($nonce, 'sws_sec_nonce')) {
+            return new \WP_Error('rest_forbidden', esc_html__('Nonce verification failed', 'squarewoosync'), array('status' => 403));
+        }
+
+        // Additional permission checks if needed
+        return current_user_can('edit_posts'); // Adjust capability as needed
+    }
+
+
+    public function check_ip_permission() {
+        $allowed_ips = ['54.245.1.154', '34.202.99.168', '54.212.177.79', '107.20.218.8'];
+        $remote_ip = $_SERVER['REMOTE_ADDR'];
+
+        if (in_array($remote_ip, $allowed_ips)) {
             return true;
         }
 
-        return new \WP_Error('rest_forbidden', esc_html__('You do not have permissions to view this data.', 'squarewoosync'), array('status' => 401));
-    }
+        return new \WP_Error('rest_forbidden', __('You do not have permissions to access this resource.'), ['status' => 403]);
 
+    }
 
     /**
      * Handles woocommerce check

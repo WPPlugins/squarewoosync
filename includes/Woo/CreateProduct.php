@@ -2,6 +2,8 @@
 
 namespace Pixeldev\SquareWooSync\Woo;
 
+use Error;
+
 if (!defined('ABSPATH')) {
   exit; // Exit if accessed directly.
 }
@@ -32,18 +34,42 @@ class CreateProduct
       $this->update_common_product_properties($product, $wc_product_data, $data_to_import);
 
       if ('variable' === $wc_product_data['type']) {
-        $this->handle_variable_product($product, $wc_product_data, $data_to_import);
+        return [];
       } else {
         $this->handle_simple_product($product, $wc_product_data, $data_to_import);
       }
 
       $product->set_status('publish');
+      $product->save();
+
+      // Set default attributes after publishing
+      if ('variable' === $wc_product_data['type']) {
+        $this->set_default_attributes($product);
+      }
 
 
       return $product->get_id();
     } catch (\Exception $e) {
       error_log('Error creating/updating product: ' . $e->getMessage());
-      return ['status' => 'failed', 'product_id' => null, 'square_id' => $wc_product_data['square_product_id'], 'message' => $e->getMessage()];
+      return ['status' => 'failed', 'product_id' => null, 'square_id' => $wc_product_data['square_product_id'], 'message' => esc_html($e->getMessage())];
+    }
+  }
+
+  /**
+   * Set default attributes for a variable product.
+   *
+   * @param \WC_Product_Variable $product WooCommerce variable product object.
+   */
+  private function set_default_attributes($product)
+  {
+    $product_children = $product->get_children();
+    if (!empty($product_children)) {
+      $first_variation_id = $product_children[0];
+      $first_variation = wc_get_product($first_variation_id);
+      $default_attributes = $first_variation->get_attributes();
+
+      $product->set_default_attributes($default_attributes);
+      $product->save();
     }
   }
 
@@ -73,7 +99,49 @@ class CreateProduct
       return false;
     }
 
-    return $product_id ? wc_get_product($product_id) : ($wc_product_data['type'] === 'simple' ? new \WC_Product_Simple() : new \WC_Product_Variable());
+    // Create a new product if it doesn't exist
+    if (!$product_id) {
+      if ($wc_product_data['type'] === 'simple') {
+        $product = new \WC_Product_Simple();
+      } else {
+        $product = new \WC_Product_Variable();
+      }
+      $product->save();
+      $product_id = $product->get_id();
+
+      // Assign the square_product_id meta to the new product
+      update_post_meta($product_id, $meta_key, $meta_value);
+    } else {
+      $product = wc_get_product($product_id);
+    }
+
+    return $product;
+  }
+
+
+  /**
+   * Retrieves or creates a product based on Square product ID.
+   *
+   * @param array $wc_product_data Data for the WooCommerce product.
+   * @param bool $update_only Indicates whether to update existing products only.
+   * @return \WC_Product|false WooCommerce product object or false if not found and update_only is true.
+   */
+  public function get_product_by_square_id($square_product_id)
+  {
+    global $wpdb;
+    $meta_key = 'square_product_id';
+    $meta_value = $square_product_id;
+
+    $query = $wpdb->prepare(
+      "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value = %s LIMIT 1",
+      $meta_key,
+      $meta_value
+    );
+
+    $product_id = $wpdb->get_var($query);
+
+
+    return $product_id ? wc_get_product($product_id) : null;
   }
 
   /**
@@ -83,212 +151,23 @@ class CreateProduct
    * @param array $wc_product_data Data for the WooCommerce product.
    * @param array $data_to_import Data indicating what should be imported.
    */
-  private function update_common_product_properties($product, $wc_product_data, $data_to_import)
+  private function update_common_product_properties(&$product, $wc_product_data, $data_to_import)
   {
     // Set common product properties
     if (isset($data_to_import['title']) && $data_to_import['title']) {
       $product->set_name($wc_product_data['name']);
     }
-    if ($wc_product_data['type'] === 'simple') {
-      if (isset($data_to_import['sku']) && $data_to_import['sku'] && isset($wc_product_data['sku'])) {
-        $product->set_sku($wc_product_data['sku']);
-      }
-    }
 
     $product->update_meta_data('square_product_id', $wc_product_data['square_product_id']);
+
+    if (isset($wc_product_data['variation_id'])) {
+      $product->update_meta_data('square_variation_id', $wc_product_data['variation_id']);
+    }
 
     if (isset($data_to_import['description']) && $data_to_import['description'] && isset($wc_product_data['description'])) {
       $product->set_description($wc_product_data['description']);
     }
   }
-
-  /**
-   * Handles variable products.
-   *
-   * @param \WC_Product_Variable $product WooCommerce variable product object.
-   * @param array $wc_product_data Data for the WooCommerce product.
-   * @param array $data_to_import Data indicating what should be imported.
-   */
-  private function handle_variable_product($product, $wc_product_data, $data_to_import)
-  {
-    global $wpdb;
-    $product_id = $product->get_id();
-
-    // Get the product meta data
-    $square_product_id = get_post_meta($product_id, 'square_product_id', true);
-    $update_only = false;
-    // Output the square_product_id
-    if (!empty($square_product_id)) {
-      $update_only = true;
-    }
-
-    if (!$update_only) {
-
-      $all_attribute_options = [];
-
-      foreach ($wc_product_data['variations'] as $variation) {
-        if (empty($variation['attributes'])) {
-          // Fallback attribute name, assuming 'type' is a valid attribute
-          $fallbackAttributeName = 'option';
-          // Use variation's name as the option for the fallback attribute
-          $all_attribute_options[$fallbackAttributeName][] = $variation['name'];
-        } else {
-          foreach ($variation['attributes'] as $attribute) {
-            $all_attribute_options[$attribute['name']][] = $attribute['option'];
-          }
-        }
-      }
-
-      // Make sure options are unique and set them for product-level attributes
-      $variation_attributes = [];
-      foreach ($all_attribute_options as $name => $options) {
-        $attribute_id = $this->get_or_create_global_attribute($name);
-
-        if ($attribute_id !== false) {
-          $attribute = new \WC_Product_Attribute();
-          $attribute->set_id($attribute_id);
-          $attribute->set_name('pa_' . wc_sanitize_taxonomy_name($name));
-
-          $term_ids = array();
-          foreach ($options as $option) {
-            $term_id = $this->get_or_create_attribute_term($name, $option);
-
-            if ($term_id !== false) {
-              $term_ids[] = $term_id;
-            }
-          }
-
-          $attribute->set_options($term_ids);
-          $attribute->set_visible(true);
-          $attribute->set_variation(true);
-          $variation_attributes[] = $attribute;
-        }
-      }
-
-      // Get existing attributes and merge them with the new variation attributes
-      $existing_attributes = $product->get_attributes();
-      foreach ($existing_attributes as $name => $existing_attribute) {
-        if (!$existing_attribute->get_variation()) {
-          $variation_attributes[] = $existing_attribute; // Preserve non-variation attributes
-        }
-      }
-
-      $product->set_attributes($variation_attributes);
-      $product->save(); // Save to get ID for variations
-    }
-
-    // Direct SQL to get variation IDs and their square_product_id
-    $sql = "SELECT post_id, meta_value as square_product_id FROM {$wpdb->postmeta} 
-    WHERE post_id IN (
-        SELECT ID FROM {$wpdb->posts} 
-        WHERE post_parent = %d AND post_type = 'product_variation'
-    ) AND meta_key = 'square_product_id'";
-
-    $current_variations = $wpdb->get_results($wpdb->prepare($sql, $product_id), ARRAY_A);
-
-    // Extract square_product_ids and their corresponding post IDs
-    $current_square_ids = array_column($current_variations, 'square_product_id', 'post_id');
-
-    // Unset the original variations array as it's no longer needed
-    unset($current_variations);
-
-    $imported_square_ids = array_column($wc_product_data['variations'], 'variation_square_id');
-
-    foreach ($current_square_ids as $variation_id => $square_id) {
-      if (!in_array($square_id, $imported_square_ids)) {
-        wp_delete_post($variation_id, true);
-      }
-    }
-
-    // Retrieve the parent product ID and parent SKU
-    $parent_product_id = $product->get_id();
-    $parent_sku = $product->get_sku();
-
-    // Collect all SKUs from the provided variations data
-    $provided_variation_skus = [];
-    foreach ($wc_product_data['variations'] as $variation_data) {
-      if (!empty($variation_data['sku'])) {
-        $provided_variation_skus[] = $variation_data['sku'];
-      }
-    }
-
-    foreach ($wc_product_data['variations'] as $variation_data) {
-      $existing_variation_id = null;
-
-      // Query for existing variations of this product with the same square_product_id
-      $args = array(
-        'post_type' => 'product_variation',
-        'post_status' => 'publish',
-        'posts_per_page' => -1,
-        'post_parent' => $parent_product_id, // Limit search to variations of this product
-        'meta_query' => array(
-          array(
-            'key' => 'square_product_id',
-            'value' => $variation_data['variation_square_id'],
-          ),
-        ),
-        'fields' => 'ids',
-      );
-
-      $existing_variations = get_posts($args);
-
-      if (!empty($existing_variations)) {
-        $existing_variation_id = $existing_variations[0]; // Assuming there's only one match
-      }
-
-      // Use the existing variation ID if found, or create a new variation
-      $variation = $existing_variation_id ? wc_get_product($existing_variation_id) : new \WC_Product_Variation();
-
-      $variation->set_parent_id($parent_product_id);
-
-      // Set SKU for variation if it doesn't match parent's SKU or any other variation SKU
-      if (!empty($variation_data['sku'])) {
-        if ($variation_data['sku'] !== $parent_sku && count(array_keys($provided_variation_skus, $variation_data['sku'])) === 1) {
-          $variation->set_sku($variation_data['sku']);
-          error_log('Set SKU for variation: ' . $variation_data['sku']);
-        } else {
-          error_log('Variation SKU matches parent SKU or another variation SKU, not setting SKU for variation.');
-        }
-      }
-
-      if (isset($data_to_import['stock']) && $data_to_import['stock'] && isset($variation_data['stock'])) {
-        $variation->set_manage_stock(true);
-        $variation->set_stock_quantity($variation_data['stock']);
-      }
-
-      if (isset($data_to_import['price']) && $data_to_import['price'] && isset($variation_data['price'])) {
-        $variation->set_regular_price($variation_data['price']);
-      }
-
-      if (!$update_only) {
-        $variation_attributes = [];
-
-        if (empty($variation_data['attributes'])) {
-          $default_attr_slug = 'attribute_pa_option';
-          $variation_attributes[$default_attr_slug] = sanitize_title($variation_data['name']);
-        } else {
-          foreach ($variation_data['attributes'] as $attribute) {
-            $attr_slug = 'attribute_pa_' . sanitize_title($attribute['name']);
-            $variation_attributes[$attr_slug] = sanitize_title($attribute['option']);
-          }
-        }
-
-        $variation->set_attributes($variation_attributes);
-      }
-
-      $variation->update_meta_data('square_product_id', $variation_data['variation_square_id']);
-      $variation->save();
-
-      // Add the new variation SKU to the list to ensure uniqueness across iterations
-      if ($variation->get_sku()) {
-        $provided_variation_skus[] = $variation->get_sku();
-      }
-    }
-
-
-    $product->save();
-  }
-
 
   /**
    * Handles simple products.
@@ -297,120 +176,206 @@ class CreateProduct
    * @param array $wc_product_data Data for the WooCommerce product.
    * @param array $data_to_import Data indicating what should be imported.
    */
-  private function handle_simple_product($product, $wc_product_data, $data_to_import)
+  private function handle_simple_product(&$product, $wc_product_data, $data_to_import)
   {
+
     // For simple products
-    if (isset($data_to_import['price']) && $data_to_import['price'] && isset($wc_product_data['price'])) {
-      $product->set_regular_price($wc_product_data['price']);
+    if (isset($data_to_import['price']) && $data_to_import['price'] && isset($wc_product_data['variations'][0]['price'])) {
+      $product->set_regular_price($wc_product_data['variations'][0]['price']);
     }
 
-    if (isset($data_to_import['stock']) && $data_to_import['stock'] && isset($wc_product_data['stock'])) {
+    if (isset($data_to_import['sku']) && $data_to_import['sku'] && isset($wc_product_data['variations'][0]['sku']) && !wc_get_product_id_by_sku($wc_product_data['variations'][0]['sku'])) {
+      $product->set_sku($wc_product_data['variations'][0]['sku']);
+    }
+
+    if (isset($data_to_import['stock']) && $data_to_import['stock'] && isset($wc_product_data['variations'][0]['stock'])) {
       $product->set_manage_stock(true);
-      $product->set_stock_quantity($wc_product_data['stock']);
+      $product->set_stock_quantity($wc_product_data['variations'][0]['stock']);
     }
 
-    // Handle attributes for simple products (if any)
-    $attributes = [];
-    if (isset($wc_product_data['attributes'])) {
-      foreach ($wc_product_data['attributes'] as $name => $value) {
-        $attribute_id = $this->get_or_create_global_attribute($name);
-        if ($attribute_id !== false) {
-          $attribute = new \WC_Product_Attribute();
-          $attribute->set_id($attribute_id);
-          $attribute->set_name('pa_' . wc_sanitize_taxonomy_name($name));
+    if (isset($wc_product_data['variations'][0]['attributes'])) {
+      $all_attribute_options = $wc_product_data['variations'][0]['attributes'];
+      $attributes = [];
 
-          $term_id = $this->get_or_create_attribute_term($name, $value);
-          $attribute->set_options($term_id ? [$term_id] : []);
-          $attribute->set_visible(true);
-          $attributes[] = $attribute;
+      foreach ($all_attribute_options as $attribute_data) {
+        $attribute_name = $attribute_data['name'];
+        $terms = [$attribute_data['option']];
+
+        // Retrieve existing terms from the product's attributes
+        $attribute_slug = wc_sanitize_taxonomy_name($attribute_name);
+        $existing_attributes = $product->get_attributes();
+        $existing_terms = [];
+
+        // Check for local attribute
+        if (isset($existing_attributes[$attribute_name])) {
+          $existing_terms = $existing_attributes[$attribute_name]->get_options();
+        } else {
+          // Check for global attribute
+          $taxonomy = 'pa_' . $attribute_slug;
+          if (isset($existing_attributes[$taxonomy])) {
+            $existing_terms = $existing_attributes[$taxonomy]->get_options();
+          }
+        }
+
+        // Merge existing terms with new terms
+        $merged_terms = array_unique(array_merge($existing_terms, $terms));
+
+        // Get or create the attribute
+        $attribute = $this->get_or_create_attribute($attribute_name, $merged_terms, $product);
+        if ($attribute) {
+          $attributes[$attribute->get_name()] = $attribute;
         }
       }
+
+      // Set all attributes to the simple product
       $product->set_attributes($attributes);
     }
+
     $product->save();
   }
 
-  private function ensure_taxonomy_exists($attribute_name)
-  {
-    $taxonomy = 'pa_' . wc_sanitize_taxonomy_name($attribute_name);
-    if (!taxonomy_exists($taxonomy)) {
-      // Register the taxonomy
-      register_taxonomy($taxonomy, 'product', array(
-        'label' => $attribute_name,
-        'public' => true,
-        'show_ui' => true,
-        'show_in_quick_edit' => false,
-        'show_admin_column' => true,
-        'hierarchical' => false,
-        'show_in_menu' => true,
-      ));
-
-      // Clear the cache to ensure the new taxonomy is immediately available
-      delete_option('woocommerce_attribute_taxonomies');
-      wp_cache_flush();
-    }
-  }
-
   /**
-   * Retrieves or creates a global WooCommerce attribute.
+   * Retrieves or creates a WooCommerce attribute.
    *
    * @param string $attribute_name The name of the attribute.
-   * @return int|bool The attribute ID if successful, or false on failure.
+   * @param array $terms Array of term slugs or term IDs to associate with the attribute.
+   * @param \WC_Product $product The product object for local attributes.
+   * @return WC_Product_Attribute|bool The attribute object if successful, or false on failure.
    */
-  private function get_or_create_global_attribute($attribute_name)
+  private function get_or_create_attribute($attribute_name, $terms, $product)
   {
-    $taxonomy = 'pa_' . wc_sanitize_taxonomy_name($attribute_name);
+    // Normalize attribute name casing
+    $attribute_name = strtolower($attribute_name);
 
-    if (!taxonomy_exists($taxonomy)) {
-      // Create the attribute if it doesn't exist
-      $args = array(
-        'name' => $attribute_name,
-        'slug' => wc_sanitize_taxonomy_name($attribute_name),
-        'type' => 'select',
-        'order_by' => 'menu_order',
-        'has_archives' => true,
-      );
-      $result = wc_create_attribute($args);
+    // Sanitize attribute name for taxonomy
+    $attribute_taxonomy = wc_sanitize_taxonomy_name($attribute_name);
+    $taxonomy = 'pa_' . $attribute_taxonomy;
 
-      if (is_wp_error($result)) {
-        error_log('Error creating attribute: ' . $result->get_error_message());
-        return false;
+    // Convert slugs to term IDs and keep existing IDs
+    $terms_with_ids = [];
+    foreach ($terms as $term) {
+      if (is_numeric($term)) {
+        $terms_with_ids[] = $term;
+      } else {
+        $term_obj = get_term_by('slug', $term, $taxonomy);
+        if (!$term_obj) {
+          $term_data = wp_insert_term($term, $taxonomy);
+          if (!is_wp_error($term_data)) {
+            $terms_with_ids[] = $term_data['term_id'];
+          }
+        } else {
+          $terms_with_ids[] = $term_obj->term_id;
+        }
       }
+    }
 
-      // Get the ID of the created attribute
-      $attribute_id = $result;
-    } else {
+    // Check if local attribute exists on the product
+    $existing_attributes = $product->get_attributes();
+
+    if (isset($existing_attributes[$attribute_name])) {
+      $local_attribute = $existing_attributes[$attribute_name];
+      $existing_terms = $local_attribute->get_options();
+      $merged_terms_with_ids = array_unique(array_merge($existing_terms, $terms_with_ids));
+      $local_attribute->set_options($merged_terms_with_ids);
+      return $local_attribute;
+    }
+
+    // Check if the taxonomy exists globally
+    if (taxonomy_exists($taxonomy)) {
+      // Get the ID of the existing global attribute
       $attribute_id = wc_attribute_taxonomy_id_by_name($taxonomy);
-    }
 
-    return $attribute_id;
-  }
-
-  /**
-   * Retrieves or creates a WooCommerce attribute term.
-   *
-   * @param string $attribute_name The name of the attribute.
-   * @param string $term_slug The slug of the term.
-   * @return int|bool The term ID if successful, or false on failure.
-   */
-  private function get_or_create_attribute_term($attribute_name, $term_slug)
-  {
-    $this->ensure_taxonomy_exists($attribute_name);
-    $taxonomy = 'pa_' . wc_sanitize_taxonomy_name($attribute_name);
-
-    $term = get_term_by('slug', $term_slug, $taxonomy);
-    if (!$term) {
-      $result = wp_insert_term($term_slug, $taxonomy, array('slug' => $term_slug));
-      if (is_wp_error($result)) {
-        error_log('Error creating term: ' . $result->get_error_message());
+      // Check if attribute ID is valid
+      if (!$attribute_id) {
+        error_log("Invalid global attribute ID for taxonomy: $taxonomy");
         return false;
       }
-      $term_id = $result['term_id'];
+
+      // Fetch existing terms from the product for this attribute
+      $existing_terms = [];
+      if (isset($existing_attributes[$taxonomy])) {
+        $existing_terms = $existing_attributes[$taxonomy]->get_options();
+      }
+
+
+      $merged_terms_with_ids = array_unique(array_merge($existing_terms, $terms_with_ids));
+
+
+      $attribute = new \WC_Product_Attribute();
+      $attribute->set_id($attribute_id);
+      $attribute->set_name($taxonomy);
+      $attribute->set_options($merged_terms_with_ids); // Set term IDs as options
+      $attribute->set_position(0);
+      $attribute->set_visible(true);
+      $attribute->set_variation(true);
+
+      return $attribute;
     } else {
-      $term_id = $term->term_id;
+      // Create the global attribute if it doesn't exist
+      $attribute_data = [
+        'name'             => ucfirst($attribute_name),
+        'slug'             => $attribute_taxonomy, // No 'pa_' prefix
+        'type'             => 'select',
+        'order_by'         => 'menu_order',
+        'has_archives'     => 1, // 1 means it will be a global attribute
+      ];
+
+      // Check if the attribute data is correct
+      if (empty($attribute_data['name'])) {
+        error_log("Attribute name is missing in the attribute data");
+        return false;
+      }
+
+      $attribute_id = wc_create_attribute($attribute_data);
+
+      if (is_wp_error($attribute_id)) {
+        error_log("Error creating global attribute: " . $attribute_id->get_error_message());
+        return false;
+      }
+
+      // Register the taxonomy for the new attribute
+      register_taxonomy(
+        $taxonomy,
+        'product',
+        [
+          'label' => ucfirst($attribute_name),
+          'public' => true,
+          'hierarchical' => false,
+          'show_ui' => true,
+          'query_var' => true,
+          'rewrite' => ['slug' => $taxonomy],
+        ]
+      );
+
+      // Add the terms to the newly created taxonomy
+      foreach ($terms as $term) {
+        if (!is_numeric($term) && !term_exists($term, $taxonomy)) {
+          wp_insert_term($term, $taxonomy);
+        }
+      }
+
+      // Convert slugs to term IDs again after creating the terms
+      $terms_with_ids = [];
+      foreach ($terms as $term) {
+        if (is_numeric($term)) {
+          $terms_with_ids[] = $term;
+        } else {
+          $term_obj = get_term_by('slug', $term, $taxonomy);
+          if ($term_obj) {
+            $terms_with_ids[] = $term_obj->term_id;
+          }
+        }
+      }
+
+      $attribute = new \WC_Product_Attribute();
+      $attribute->set_id($attribute_id);
+      $attribute->set_name($taxonomy);
+      $attribute->set_options($terms_with_ids); // Set term IDs as options
+      $attribute->set_position(0);
+      $attribute->set_visible(true);
+      $attribute->set_variation(true);
+
+      return $attribute;
     }
-
-    return $term_id;
   }
-
 }

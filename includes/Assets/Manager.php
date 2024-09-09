@@ -108,12 +108,14 @@ class Manager {
      * @return void
      */
     public function enqueue_admin_assets() {
-        // Check if we are on the admin page and page=jobplace.
-        if ( ! is_admin() || ! isset( $_GET['page'] ) || sanitize_text_field( wp_unslash( $_GET['page'] ) ) !== 'squarewoosync' ) {
+        if (!is_admin() || !isset($_GET['page']) || sanitize_text_field(wp_unslash($_GET['page'])) !== 'squarewoosync') {
             return;
         }
 
-        wp_enqueue_style( 'sws-css' );
-        wp_enqueue_script( 'sws-app' );
+        wp_enqueue_style('sws-css');
+        wp_enqueue_script('sws-app');
+        wp_localize_script('sws-app', 'swsData', array(
+            'nonce' => wp_create_nonce('sws_sec_nonce')
+        ));
     }
 }

@@ -71,7 +71,7 @@ class OrdersController extends RESTController
     {
         // Initialize SquareHelper
         $square = new SquareHelper();
-        $order_id = $request->get_param('order_id');
+        $order_id = intval($request->get_param('order_id'));
         $order = wc_get_order($order_id);
 
         if (!$order) {
@@ -85,9 +85,9 @@ class OrdersController extends RESTController
             $square_customer_id = $this->getOrCreateSquareCustomer($order, $square);
 
             if (isset($square_customer_id['error'])) {
-                $logger->log('error', 'Square Orders error: ' .  $square_customer_id['error']);
+                $logger->log('error', esc_html__('Square Orders error: ', 'squarewoosync') . esc_html($square_customer_id['error']));
                 // Return the detailed error message in the response
-                return new WP_REST_Response(['error' =>  $square_customer_id['error']], 400);
+                return new WP_REST_Response(['error' => esc_html__('Square Orders error: ', 'squarewoosync') . esc_html($square_customer_id['error'])], 400);
             }
 
             // Prepare order data for Square
@@ -96,60 +96,41 @@ class OrdersController extends RESTController
 
             // Check for errors in the response
             if (isset($response['error'])) {
-                $logger->log('error', 'Square Orders API error: ' . $response['error']);
+                $logger->log('error', esc_html__('Square Orders API error: ', 'squarewoosync') . esc_html($response['error']));
                 // Log this error appropriately
-                return new WP_REST_Response(['error' => 'Square API error: ' . $response['error']], 502);
+                return new WP_REST_Response(['error' => esc_html__('Square API error: ', 'squarewoosync') . esc_html($response['error'])], 502);
             }
 
-            $settings = get_option('square-woo-sync_settings', []);
-            if (isset($settings['orders']['transactions']) && $settings['orders']['transactions'] === true) {
-                $payResponse = $this->payForOrder($response['data']['order'], $square);
 
-                if (isset($payResponse['error'])) {
-                    $logger->log('error', 'Square Payment API error: ' . sanitize_text_field($payResponse['error']));
-                    return new WP_REST_Response(['error' => 'Square API error: ' . sanitize_text_field($payResponse['error'])], 502);
-                }
+            $payResponse = $this->payForOrder($response['data']['order'], $square);
 
-                if (isset($response['data']['order']['id']) && isset($payResponse['data']['payment']['id'])) {
-                    $square_data = ['order' => $response, 'payment' => $payResponse];
+            if (isset($payResponse['error'])) {
+                $logger->log('error', esc_html__('Square Payment API error: ', 'squarewoosync') . esc_html($payResponse['error']));
+                // Line 93
+                return new WP_REST_Response(['error' => esc_html__('Square API error: ', 'squarewoosync') . esc_html($payResponse['error'])], 502);
+            }
 
-                    // Save Square order ID and payment ID to WooCommerce order meta
-                    $order->update_meta_data('square_data', wp_json_encode($square_data));
+            if (isset($response['data']['order']['id']) && isset($payResponse['data']['payment']['id'])) {
+                $square_data = ['order' => $response, 'payment' => $payResponse];
 
-                    // Save changes to the order
-                    $order->save();
-                }
-
-                $logger->log('success', 'Order and Transaction created in Square, receipt: #' . sanitize_text_field($payResponse['data']['payment']['receipt_number']));
-                return new WP_REST_Response(['data' => ['order' => $response, 'payment' => $payResponse]], 200);
-            } else {
-
-
-
-                // No transaction ID, so no payment update response
-                $square_data = [
-                    'order' => $response,
-                    'payment' => '',
-                ];
-
-                // Save the order details
+                // Save Square order ID and payment ID to WooCommerce order meta
                 $order->update_meta_data('square_data', wp_json_encode($square_data));
+
+                // Save changes to the order
                 $order->save();
-
-
-                $logger->log('success', 'Order created in Square');
-                return new WP_REST_Response(['data' => $square_data], 200);
             }
+
+            $logger->log('success', esc_html__('Order and Transaction created in Square, receipt: #', 'squarewoosync') . sanitize_text_field($payResponse['data']['payment']['receipt_number']));
+            return new WP_REST_Response(['data' => ['order' => $response, 'payment' => $payResponse]], 200);
         } catch (\Exception $e) {
             if ($e->getMessage() == 'Square location not set') {
                 return new WP_REST_Response(['error' => $e->getMessage()], 401);
             }
-            $logger->log('error', 'Failed to create order: ' . $e->getMessage());
-            return new WP_REST_Response(['error' => $e->getMessage()], 500);
+            $logger->log('error', esc_html__('Failed to create order: ', 'squarewoosync') . esc_html($e->getMessage()));
+
+            return new WP_REST_Response(['error' => esc_html($e->getMessage())], 500);
         }
     }
-
-
 
 
     public function payForOrder(array $order_data, $square): array
@@ -194,23 +175,35 @@ class OrdersController extends RESTController
     public function getOrCreateSquareCustomer($order, $square)
     {
         $woo_customer_email = $order->get_billing_email();
+        $woo_customer_id = $order->get_customer_id();
+        $square_customer_id = get_user_meta($woo_customer_id, 'square_customer_id', true);
+
+        // If the customer has a square_customer_id meta, return it
+        if (!empty($square_customer_id)) {
+            return $square_customer_id;
+        }
+
+        // Search for the customer in Square by email
         $search_customer_result = $square->square_api_request('/customers/search', 'POST', [
             'query' => ['filter' => ['email_address' => ["exact" => $woo_customer_email]]]
         ]);
 
-        // If customer already exists, return the ID
+        // If customer already exists, save the ID in user meta and return it
         if (!empty($search_customer_result['data']['customers'])) {
-            return $search_customer_result['data']['customers'][0]['id'];
+            $square_customer_id = $search_customer_result['data']['customers'][0]['id'];
+            // update_user_meta($woo_customer_id, 'square_customer_id', $square_customer_id);
+            return $square_customer_id;
         }
 
         // Customer doesn't exist, attempt to create a new one
         $new_customer_data = $this->formatNewCustomerData($order);
         $create_customer_result = $square->square_api_request('/customers', 'POST', $new_customer_data);
 
-
+        // If the new customer creation was successful, save the ID in user meta and return it
         if (!empty($create_customer_result['data']['customer']['id'])) {
-            // Return new customer ID if retries to fetch the customer fail
-            return $create_customer_result['data']['customer']['id'];
+            $square_customer_id = $create_customer_result['data']['customer']['id'];
+            // update_user_meta($woo_customer_id, 'square_customer_id', $square_customer_id);
+            return $square_customer_id;
         }
 
         // Handle cases where customer creation failed
@@ -218,34 +211,20 @@ class OrdersController extends RESTController
     }
 
 
+
     public function calculateTotalOrderTaxDetails($order)
     {
-        // Total tax collected
         $total_tax = $order->get_total_tax();
-
-        // Calculate the taxable amount: include order items subtotal, shipping costs, and any fees
-        $items_subtotal = $order->get_subtotal(); // Subtotal before taxes
-        $shipping_total = $order->get_shipping_total(); // Shipping total
-        // If there are additional fees, add them to the taxable amount as well
-        $fees_total = array_sum(array_map(function ($item) {
-            return $item->get_total(); // Total fee amount
-        }, $order->get_fees()));
-
-        // Total taxable amount = items' subtotal + shipping total + fees total - total discounts
-        $taxable_amount = $items_subtotal + $shipping_total + $fees_total - $order->get_total_discount();
-
-        // Ensure conversion to the smallest currency unit, like cents
         $total_tax_cents = round($total_tax * 100);
 
-        // Calculate the effective tax rate as a percentage
-        $effective_tax_rate = $taxable_amount > 0 ? ($total_tax / $taxable_amount) * 100 : 0;
-        // Format the effective tax rate as a string with two decimal places
-        $effective_tax_rate_str = sprintf("%.2f", $effective_tax_rate); // This formats the tax rate as "10.00" for 10%
+        // Check if prices include tax
+        $is_tax_inclusive = get_option('woocommerce_prices_include_tax') === 'yes';
 
         return [
             'amount' => $total_tax_cents,
-            'percentage' => $effective_tax_rate_str, // Correctly formatted as a string
+            'percentage' => $is_tax_inclusive ? '0.00' : sprintf("%.2f", ($total_tax / ($order->get_subtotal() + $order->get_shipping_total() + $order->get_total_discount())) * 100),
             'currency' => $order->get_currency(),
+            'is_tax_inclusive' => $is_tax_inclusive,
         ];
     }
 
@@ -272,26 +251,27 @@ class OrdersController extends RESTController
                 'reference_id' => 'WooCommerce - #' . $order->get_id(),
                 'source' => ['name' => 'WooCommerce - #' . $order->get_id()],
                 'line_items' => $line_items,
-                'taxes' => [[
-                    'uid' => 'order-tax',
-                    'name' => 'Tax',
-                    'percentage' => $tax_details['percentage'],
-                    'scope' => 'ORDER',
-                    'applied_money' => [
-                        'amount' => $tax_details['amount'],
-                        'currency' => $tax_details['currency'],
-                    ],
-                ]],
             ]
         ];
 
-        // Add discounts if applicable
+        if (!$tax_details['is_tax_inclusive']) {
+            $order_data['order']['taxes'] = [[
+                'uid' => 'order-tax',
+                'name' => 'Tax',
+                'percentage' => $tax_details['percentage'],
+                'scope' => 'ORDER',
+                'applied_money' => [
+                    'amount' => $tax_details['amount'],
+                    'currency' => $tax_details['currency'],
+                ],
+            ]];
+        }
+
         $discounts = $this->getOrderDiscounts($order);
         if (!empty($discounts)) {
             $order_data['order']['discounts'] = $discounts;
         }
 
-        // Add fulfillments if applicable
         $fulfillments = $this->getOrderFulfillments($order);
         if (!empty($fulfillments)) {
             $order_data['order']['fulfillments'] = $fulfillments;
@@ -381,14 +361,14 @@ class OrdersController extends RESTController
     {
         $line_items = [];
         $currency = $order->get_currency();
+        $is_tax_inclusive = get_option('woocommerce_prices_include_tax') === 'yes';
 
         foreach ($order->get_items() as $item_id => $item) {
             $product = $item->get_product();
             $quantity = strval($item->get_quantity());
 
-            // Get the regular price of the product
-            $regular_price = $product->get_regular_price();
-            $subtotal = $item->get_subtotal();
+            $price = $is_tax_inclusive ? wc_get_price_including_tax($product) : wc_get_price_excluding_tax($product);
+            $price_cents = round($price * 100);
 
             $note_parts = [];
             foreach ($item->get_meta_data() as $attribute) {
@@ -400,7 +380,7 @@ class OrdersController extends RESTController
                 'name' => $item->get_name(),
                 'quantity' => $quantity,
                 'base_price_money' => [
-                    'amount' => round($regular_price * 100), // Use regular price here
+                    'amount' => $price_cents,
                     'currency' => $currency,
                 ],
                 'item_type' => 'ITEM',
@@ -413,6 +393,7 @@ class OrdersController extends RESTController
 
         return $line_items;
     }
+
 
     public function getCommonProductTaxRate($order)
     {
@@ -564,9 +545,7 @@ class OrdersController extends RESTController
         $woocommerceInstalled = $this->check_woocommerce();
         if (!$woocommerceInstalled) {
             // Consistently create a WP_REST_Response object for the error
-            return new WP_REST_Response([
-                'error' => 'Woocommerce not installed or activated'
-            ], 424);
+            return new WP_REST_Response(['error' => esc_html__('Woocommerce not installed or activated', 'squarewoosync')], 424);
         }
 
         $page = $request->get_param('page') ? intval($request->get_param('page')) : 1;
@@ -585,9 +564,7 @@ class OrdersController extends RESTController
             $error_data = $orders->get_error_data();
             $status = isset($error_data['status']) ? $error_data['status'] : 500;
             // Return a consistent error object
-            return new WP_REST_Response([
-                'error' => $error_message
-            ], $status);
+            return new WP_REST_Response(['error' => esc_html($error_message)], $status);
         }
 
         if (empty($orders)) {

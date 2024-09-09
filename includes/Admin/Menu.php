@@ -43,10 +43,12 @@ class Menu
         add_menu_page(esc_attr__('SquareSync', 'squarewoosync'), esc_attr__('SquareSync', 'squarewoosync'), $capability, $slug, [$this, 'plugin_page'], $logo_icon, $menu_position);
 
         if (current_user_can($capability)) {
-            $submenu[$slug][] = [esc_attr__('Dashboard', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/'];
-            $submenu[$slug][] = [esc_attr__('Products', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/inventory'];
-            $submenu[$slug][] = [esc_attr__('Orders', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/orders'];
-            $submenu[$slug][] = [esc_attr__('Settings', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/settings/general'];
+            $submenu[$slug][] = [esc_html__('Dashboard', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/'];
+            $submenu[$slug][] = [esc_html__('Products', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/inventory'];
+            $submenu[$slug][] = [esc_html__('Customers', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/customers'];
+            $submenu[$slug][] = [esc_html__('Orders', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/orders'];
+            $submenu[$slug][] = [esc_html__('Settings', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/settings/general'];
+            $submenu[$slug][] = [esc_html__('GO PRO', 'squarewoosync'), $capability, 'https://squaresyncforwoo.com/'];
         }
     }
 

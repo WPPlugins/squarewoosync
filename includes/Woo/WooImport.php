@@ -2,6 +2,7 @@
 
 namespace Pixeldev\SquareWooSync\Woo;
 
+use Pixeldev\SquareWooSync\Logger\Logger;
 use Pixeldev\SquareWooSync\Square\SquareHelper;
 
 if (!defined('ABSPATH')) {
@@ -15,26 +16,23 @@ class WooImport
 {
 
     /**
-     * Imports products from WooCommerce to Square in batches of 50 and uses the Square API helper function.
+     * Export products from WooCommerce to Square in batches of 50 and uses the Square API helper function.
      *
      * @param array $products Array of products to import.
      * @param bool $exportSynced Whether to export synced products or not.
      * @return array Aggregate of API responses.
      */
-    public function import_products($products = [], $exportSynced = 1)
+    public function import_products($products = [], $exportSynced = 1, $process_id)
     {
         // Check for WooCommerce dependency
         if (!class_exists('WooCommerce')) {
-            return new \WP_Error('missing_dependency', __('WooCommerce must be installed and activated.', 'pixeldev'));
+            return new \WP_Error('missing_dependency', esc_html__('WooCommerce must be installed and activated.', 'squarewoosync'));
         }
 
         $responses = [];
         $square = new SquareHelper();
 
         try {
-            // Synchronize categories between WooCommerce and Square
-            $category_map = $this->create_square_categories_from_woocommerce();
-
             // Fetch all products if $products array is empty
             if (empty($products)) {
                 $per_page = 50;
@@ -49,25 +47,15 @@ class WooImport
                         'return' => 'objects',
                     );
 
-                    // Add meta query if exportSynced is false
-                    // if (!$exportSynced) {
-                    //     $args['meta_query'] = array(
-                    //         array(
-                    //             'key'     => 'square_product_id',
-                    //             'compare' => 'NOT EXISTS',
-                    //         ),
-                    //     );
-                    // }
-
                     $result = wc_get_products($args);
                     $products = $result->products;
-                    $responses = array_merge($responses, $this->process_products($products, $square, $exportSynced, $category_map));
+                    $responses = array_merge($responses, $this->process_products($products, $square, $exportSynced, $process_id));
 
                     $page++;
                 } while ($page <= $result->max_num_pages);
             } else {
                 // Process the provided products array directly
-                $responses = $this->process_products($products, $square, $exportSynced, $category_map);
+                $responses = $this->process_products($products, $square, $exportSynced, $process_id);
             }
 
             return $responses;
@@ -76,12 +64,12 @@ class WooImport
             $existing_options['exportStatus'] = 0;
             $existing_options['exportResults'] = array('error' => $e->getMessage());
             update_option('square-woo-sync_settings', $existing_options);
-            return new \WP_Error('import_failed', __('Failed to import products: ', 'pixeldev') . $e->getMessage());
+            return new \WP_Error('import_failed', esc_html__('Failed to import products: ', 'squarewoosync') . esc_html($e->getMessage()));
         }
     }
 
 
-    private function process_products($products, $square, $exportSynced, $category_map)
+    private function process_products($products, $square, $exportSynced, $process_id)
     {
         $square_options = $this->fetch_square_item_options($square);
 
@@ -94,22 +82,33 @@ class WooImport
             'objects' => []
         ];
 
+
         foreach ($products as $product) {
             // Check if exportSynced is false and the product has a Square product ID
             if ($exportSynced === 0 && get_post_meta($product->get_id(), 'square_product_id', true)) {
                 continue; // Skip this product
             }
 
-            $batch['objects'][] = $this->format_product_for_square($product, $square_options, $square, $category_map);
+            $formatted_product = $this->format_product_for_square($product, $square_options, $square, $process_id);
+
+            // Only add the product if it has valid data
+            if ($formatted_product !== null) {
+                $batch['objects'][] = $formatted_product;
+            }
         }
 
-        $square_data['batches'][] = $batch;
+        // Only add the batch if there are objects to upsert
+        if (!empty($batch['objects'])) {
+            $square_data['batches'][] = $batch;
 
-        $response = $square->square_api_request('/catalog/batch-upsert', 'POST', $square_data);
+            $response = $square->square_api_request('/catalog/batch-upsert', 'POST', $square_data);
 
-        $this->update_wc_product_with_square_ids($response);
+            $this->update_wc_product_with_square_ids($response);
 
-        return [$response];
+            return [$response];
+        }
+
+        return [];
     }
 
 
@@ -206,12 +205,9 @@ class WooImport
      * Formats a WooCommerce product to match the structure required by the Square API.
      *
      * @param \WC_Product $product The WooCommerce product object.
-     * @param array $square_options The Square item options.
-     * @param SquareHelper $square The Square API helper instance.
-     * @param array $category_map The map of WooCommerce category IDs to Square category IDs.
      * @return array The product data formatted for Square.
      */
-    private function format_product_for_square(\WC_Product $product, &$square_options, $square, $category_map)
+    private function format_product_for_square(\WC_Product $product, &$square_options, $square, $process_id)
     {
         $settings = get_option('square-woo-sync_settings', []);
         $location = isset($settings['location']) ? $settings['location'] : null;
@@ -224,15 +220,8 @@ class WooImport
         // Ensure the description does not exceed 4096 characters
         $description = $product->get_description();
         if (strlen($description) > 4096) {
-            $description = substr($description, 0, 4095);
+            $description = substr(esc_html($description), 0, 4095);
         }
-
-        // Get product categories and map to Square category IDs
-        $wc_category_ids = $product->get_category_ids();
-        $square_category_ids = array_map(function ($wc_category_id) use ($category_map) {
-            return $category_map[$wc_category_id] ?? null;
-        }, $wc_category_ids);
-        $square_category_ids = array_filter($square_category_ids); // Remove null values
 
         $product_data = [
             'type' => 'ITEM',
@@ -244,12 +233,12 @@ class WooImport
                 'description' => $description,
                 'variations' => [],
                 'item_options' => [],
-                'category_id' => !empty($square_category_ids) ? $square_category_ids[0] : null, // Use the first category for simplicity
             ],
         ];
 
         $item_options_map = [];
         $item_options = [];
+        $variation_combinations = [];
 
         if ($product->is_type('simple')) {
             $simple_price = (float) $product->get_price();
@@ -269,6 +258,8 @@ class WooImport
                 'present_at_location_ids' => $location ? [$location] : [],
             ];
         } elseif ($product->is_type('variable')) {
+            $skip_product = false;
+
             foreach ($product->get_children() as $child_id) {
                 $variation = wc_get_product($child_id);
                 $var_price = (float) $variation->get_price();
@@ -291,7 +282,8 @@ class WooImport
                             $square_option_id = $this->get_square_option_id($attr_name, $square_options, $square, $attr_value_name);
                             if (!$square_option_id) {
                                 error_log("Failed to retrieve or create Square option ID for attribute: $attr_name with value: $attr_value_name");
-                                continue; // Skip if the Square option ID could not be retrieved or created
+                                $skip_product = true;
+                                break; // Exit the loop if the Square option ID could not be retrieved or created
                             }
                             $item_options_map[$attr_name] = $square_option_id;
                             $item_options[] = [
@@ -307,7 +299,8 @@ class WooImport
 
                         if (!$item_option_value_id) {
                             error_log("Failed to retrieve or create Square option value ID for attribute: $attr_name with value: $attr_value_name");
-                            continue; // Skip if the Square option value ID could not be retrieved or created
+                            $skip_product = true;
+                            break; // Exit the loop if the Square option value ID could not be retrieved or created
                         }
                         $variation_options[] = [
                             'item_option_id' => $square_option_id,
@@ -321,7 +314,8 @@ class WooImport
                             $square_option_id = $this->get_square_option_id($attr_name, $square_options, $square, $attr_value_slug);
                             if (!$square_option_id) {
                                 error_log("Failed to retrieve or create Square option ID for attribute: $attr_name with slug: $attr_value_slug");
-                                continue; // Skip if the Square option ID could not be retrieved or created
+                                $skip_product = true;
+                                break; // Exit the loop if the Square option ID could not be retrieved or created
                             }
                             $item_options_map[$attr_name] = $square_option_id;
                             $item_options[] = [
@@ -337,7 +331,8 @@ class WooImport
 
                         if (!$item_option_value_id) {
                             error_log("Failed to retrieve or create Square option value ID for attribute: $attr_name with slug: $attr_value_slug");
-                            continue; // Skip if the Square option value ID could not be retrieved or created
+                            $skip_product = true;
+                            break; // Exit the loop if the Square option value ID could not be retrieved or created
                         }
                         $variation_options[] = [
                             'item_option_id' => $square_option_id,
@@ -345,6 +340,27 @@ class WooImport
                         ];
                     }
                 }
+
+
+                // Check if the variation has fewer than 2 item options
+                // if (count($variation_options) < 2) {
+                //     error_log("Skipping product {$product->get_name()} (ID: {$productId}) because it has a variation with fewer than 2 item option values.");
+                //     $skip_product = true;
+                //     break; // Exit the loop and skip the entire product
+                // }
+
+                // Check for duplicate item option value combinations
+                $combination_key = implode('|', array_map(function ($option) {
+                    return $option['item_option_id'] . ':' . $option['item_option_value_id'];
+                }, $variation_options));
+
+                if (isset($variation_combinations[$combination_key])) {
+                    error_log("Skipping product {$product->get_name()} (ID: {$productId}) because it has duplicate variation option combinations.");
+                    $skip_product = true;
+                    break; // Exit the loop and skip the entire product
+                }
+
+                $variation_combinations[$combination_key] = true;
 
                 $variation_name = implode(", ", $attributes);
 
@@ -374,6 +390,13 @@ class WooImport
                     break; // Avoid exceeding the limit
                 }
             }
+
+            if ($skip_product) {
+                error_log("Product {$product->get_name()} (ID: {$productId}) is being skipped due to invalid variations.");
+                $logger = new Logger(); // Ensure this Logger class is defined
+                $logger->log('error', "Product {$product->get_name()} is being skipped because it contains invalid variations. Each variation must have at least two options selected.", array('parent_id' => $process_id));
+                return null; // Skip the entire product if any variation is invalid
+            }
         }
 
         $product_data['item_data']['item_options'] = array_slice($item_options, 0, 6); // Limit to 6 item options
@@ -397,7 +420,7 @@ class WooImport
             'type' => 'ITEM_OPTION',
             'id' => $new_option_id,
             'item_option_data' => [
-                'name' => $attr_name,
+                'name' => strtolower($attr_name),
                 'show_colors' => false,
                 'values' => [
                     [
@@ -405,7 +428,7 @@ class WooImport
                         'id' => $new_value_id,
                         'item_option_value_data' => [
                             'item_option_id' => $new_option_id,
-                            'name' => $attr_value_slug
+                            'name' => strtolower($attr_value_slug)
                         ]
                     ]
                 ]
@@ -444,7 +467,7 @@ class WooImport
                     'id' => $new_value_id,
                     'item_option_value_data' => [
                         'item_option_id' => $square_option_id,
-                        'name' => $attr_value_slug
+                        'name' => strtolower($attr_value_slug)
                     ]
                 ];
 
@@ -516,108 +539,5 @@ class WooImport
                   AND (p.post_type = 'product' OR p.post_type = 'product_variation')";
 
         return $wpdb->get_var($wpdb->prepare($query, $temp_id));
-    }
-
-    /**
-     * Creates Square categories based on WooCommerce categories and returns the Square category IDs.
-     *
-     * @return array Associative array of WooCommerce category IDs and their corresponding Square category IDs.
-     */
-    public function create_square_categories_from_woocommerce()
-    {
-        // Retrieve all WooCommerce categories
-        $wc_categories = get_terms([
-            'taxonomy' => 'product_cat',
-            'hide_empty' => false,
-        ]);
-
-        if (is_wp_error($wc_categories)) {
-            return new \WP_Error('category_retrieval_failed', __('Failed to retrieve WooCommerce categories.', 'pixeldev'));
-        }
-
-        $square_helper = new SquareHelper();
-        $square_category_ids = [];
-        $existing_square_categories = $this->fetch_square_categories($square_helper);
-
-        foreach ($wc_categories as $wc_category) {
-            $wc_category_name = $wc_category->name;
-
-            // Check if category already exists in Square
-            $square_category_id = $this->find_square_category_id($existing_square_categories, $wc_category_name);
-
-            // If category does not exist in Square, create it
-            if (!$square_category_id) {
-                $square_category_id = $this->create_square_category($square_helper, $wc_category_name);
-            }
-
-            if ($square_category_id) {
-                $square_category_ids[$wc_category->term_id] = $square_category_id;
-            }
-        }
-
-        return $square_category_ids;
-    }
-
-    /**
-     * Fetches existing Square categories.
-     *
-     * @param SquareHelper $square_helper The Square API helper instance.
-     * @return array List of existing Square categories.
-     */
-    private function fetch_square_categories($square_helper)
-    {
-        $response = $square_helper->square_api_request('/catalog/list?types=CATEGORY');
-        if (isset($response['data']['objects'])) {
-            return $response['data']['objects'];
-        }
-        return [];
-    }
-
-    /**
-     * Finds a Square category ID by name.
-     *
-     * @param array $existing_square_categories List of existing Square categories.
-     * @param string $category_name The name of the category to find.
-     * @return string|null The Square category ID if found, null otherwise.
-     */
-    private function find_square_category_id($existing_square_categories, $category_name)
-    {
-        foreach ($existing_square_categories as $category) {
-            if (isset($category['category_data']['name']) && strtolower($category['category_data']['name']) === strtolower($category_name)) {
-                return $category['id'];
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Creates a new Square category.
-     *
-     * @param SquareHelper $square_helper The Square API helper instance.
-     * @param string $category_name The name of the category to create.
-     * @return string|null The ID of the newly created Square category, null if creation failed.
-     */
-    private function create_square_category($square_helper, $category_name)
-    {
-        $new_category_id = '#' . wp_generate_uuid4();
-        $new_category = [
-            'type' => 'CATEGORY',
-            'id' => $new_category_id,
-            'category_data' => [
-                'name' => $category_name,
-            ],
-        ];
-
-        $response = $square_helper->square_api_request('/catalog/object', 'POST', [
-            'idempotency_key' => wp_generate_uuid4(),
-            'object' => $new_category,
-        ]);
-
-        if (isset($response['data']['catalog_object'])) {
-            return $response['data']['catalog_object']['id'];
-        } else {
-            error_log("Square API request failed when creating new category. Response: " . json_encode($response));
-            return null;
-        }
     }
 };

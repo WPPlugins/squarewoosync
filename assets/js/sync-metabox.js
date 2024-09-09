@@ -1,11 +1,9 @@
 jQuery(document).ready(function ($) {
+  'use strict';
   $(document).on("click", "#sync_to_square_button", function (event) {
     event.preventDefault();
 
     var nonce = swsAjax.nonce;
-    // Store the original button text and color
-    var originalButtonText = $(this).text();
-
     // Disable the button and change the text to "Loading"
     $(this).prop("disabled", true).text("Updating...");
 
@@ -54,11 +52,8 @@ jQuery(document).ready(function ($) {
 
   $(document).on("click", "#export_to_square_button", function (event) {
     event.preventDefault();
-    console.log("test");
 
     var nonce = swsAjax.nonce;
-    // Store the original button text and color
-    var originalButtonText = $(this).text();
 
     // Disable the button and change the text to "Loading"
     $(this).prop("disabled", true).text("Updating...");
