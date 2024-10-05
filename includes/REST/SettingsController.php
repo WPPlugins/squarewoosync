@@ -102,11 +102,22 @@ class SettingsController extends RESTController
         );
         register_rest_route(
             $this->namespace,
-            '/' . $this->base . '/export-to-square',
+            '/' . $this->base . '/get-gateway-settings',
             [
                 [
                     'methods'             => WP_REST_Server::READABLE,
-                    'callback'            => [$this, 'export_to_square'],
+                    'callback'            => [$this, 'get_gateway_settings'],
+                    'permission_callback' => [$this, 'check_permission'],
+                ]
+            ]
+        );
+        register_rest_route(
+            $this->namespace,
+            '/' . $this->base . '/update-gateway-settings',
+            [
+                [
+                    'methods'             => WP_REST_Server::EDITABLE,
+                    'callback'            => [$this, 'update_gateway_settings'],
                     'permission_callback' => [$this, 'check_permission'],
                 ]
             ]
@@ -150,81 +161,7 @@ class SettingsController extends RESTController
             } else {
                 $continue = false;  // Stop the loop if no more products are found
             }
-        }
-        error_log('Completed inventory update for all products.');  // Logging when process completes
-    }
-
-    /**
-     * Initiates exporting of woo products to square in the background.
-     *
-     * @return WP_REST_Response Response object on success.
-     */
-    public function export_to_square(): WP_REST_Response
-    {
-        $response_obj = null;
-        $license_message = null;
-
-        $license_key = get_option("SquareWooSync_lic_Key");
-        $lice_email = get_option("SquareWooSync_lic_email");
-
-
-        $existing_options = get_option('square-woo-sync_settings', array());
-        $existing_options['exportStatus'] = 1;
-        $existing_options['exportResults'] = array();
-        update_option('square-woo-sync_settings', $existing_options);
-        wp_schedule_single_event(time(), 'export_products_to_square');
-        return new WP_REST_Response(array('message' => 'Export process initiated.'), 200);
-    }
-
-    /**
-     * Exports woo products to square
-     *
-     * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
-     */
-    public function handle_export_to_square()
-    {
-        $existing_options = get_option('square-woo-sync_settings', array());
-        $existing_options['exportResults'] = array();
-        update_option('square-woo-sync_settings', $existing_options);
-
-        $uniqueProcessId = wp_generate_uuid4();
-        $logger = new Logger();
-        $logger->log('info', 'Initiating export to Square', array('process_id' => $uniqueProcessId));
-
-
-        try {
-            $import = new WooImport();
-
-            if (isset($existing_options['exportSynced']) && $existing_options['exportSynced'] === 0) {
-                $res = $import->import_products([], 0, $uniqueProcessId);
-            } else {
-                $res = $import->import_products([], 1, $uniqueProcessId);
-            }
-
-
-            sleep(5);
-            $this->update_inventory_for_all_products($import);
-
-            // Log the success message and store the results in WP options.
-            $logger->log('success', 'Products exported to Square, see general settings for export log.', array('parent_id' => $uniqueProcessId));
-            $existing_options['exportStatus'] = 0;
-            $existing_options['exportResults'] = array('success' => $res);
-            update_option('square-woo-sync_settings', $existing_options);
-        } catch (\Exception $e) {
-            // Log the error message for debugging.
-            $logger->log('error', 'Error exporting products to Square: ' . $e->getMessage(), array('parent_id' => $uniqueProcessId));
-            $existing_options['exportStatus'] = 0;
-            $existing_options['exportResults'] = array('error' => $e->getMessage());
-            update_option('square-woo-sync_settings', $existing_options);
-            error_log('Error exporting products to Square: ' . $e->getMessage());
-        }
-
-        // Ensure export status is reset
-        $existing_options = get_option('square-woo-sync_settings', array());
-        $existing_options['exportStatus'] = 0;
-        update_option('square-woo-sync_settings', $existing_options);
-
-        return new WP_REST_Response('Export process completed.', 200);
+        } // Logging when process completes
     }
 
 
@@ -436,5 +373,46 @@ class SettingsController extends RESTController
         }
 
         return rest_ensure_response($updated);
+    }
+
+    public function get_gateway_settings()
+    {
+        try {
+            $gateway_id = 'squaresync_credit';
+            $gateway_settings = get_option('woocommerce_' . $gateway_id . '_settings', array());
+            return new WP_REST_Response($gateway_settings, 200);
+        } catch (\Exception $e) {
+            // Log the error message for debugging.
+            error_log('Error retrieving settings: ' . $e->getMessage());
+            return new WP_Error('rest_cron_error', $e->getMessage(), array('status' => 500));
+        }
+    }
+
+    public function update_gateway_settings(WP_REST_Request $request)
+    {
+        try {
+            // Retrieve the gateway ID and the settings from the request.
+            $gateway_id = 'squaresync_credit'; // Same as used in your get function
+            $settings_key = 'woocommerce_' . $gateway_id . '_settings';
+
+            // Get the current settings from the database.
+            $current_settings = get_option($settings_key, array());
+
+            // Get the updated settings from the request body.
+            $updated_settings = $request->get_params(); // This retrieves all the fields sent in the POST request
+
+            // Merge the updated settings with the existing settings.
+            $new_settings = array_merge($current_settings, $updated_settings);
+
+            // Update the settings in the database.
+            update_option($settings_key, $new_settings);
+
+            // Return the updated settings.
+            return new WP_REST_Response($new_settings, 200);
+        } catch (\Exception $e) {
+            // Log the error message for debugging.
+            error_log('Error updating settings: ' . $e->getMessage());
+            return new WP_Error('rest_update_error', $e->getMessage(), array('status' => 500));
+        }
     }
 }

@@ -35,10 +35,12 @@ class SquareHelper
      * 
      * @return array The response from the API.
      */
-    public function square_api_request($endpoint, $method = 'GET', $body = null, $op_token = null)
+    public function square_api_request($endpoint, $method = 'GET', $body = null, $op_token = null, $use_backoff = true)
     {
-        $token = isset($op_token) ? $op_token : $this->access_token;
-        $url = $this->api_base_url . $endpoint;
+        $settings = get_option('square-woo-sync_settings', []);
+        $token = $op_token ?? $this->access_token;
+        $url = isset($settings['environment']) && $settings['environment'] === 'sandbox' ? 'https://connect.squareupsandbox.com/v2' . $endpoint : 'https://connect.squareup.com/v2' . $endpoint;
+
         $args = [
             'method'    => $method,
             'headers'   => [
@@ -59,10 +61,10 @@ class SquareHelper
             $code = wp_remote_retrieve_response_code($response);
 
             if ($code >= 200 && $code < 300) {
-                break;
+                break; // Success, exit the loop
             }
 
-            if ($retry_count < $max_retries) {
+            if ($retry_count < $max_retries && $use_backoff) {
                 sleep(pow(2, $retry_count)); // Exponential backoff
             }
 
@@ -79,8 +81,20 @@ class SquareHelper
         if ($code >= 200 && $code < 300) {
             return ['success' => true, 'data' => json_decode($body, true)];
         } else {
+            // Handle Error Response
             $error_message = sprintf(esc_html__('Square API request failed. Status Code: %s. Response: %s', 'square-woo-sync'), $code, $body);
+
+            // Attempt to decode the body as JSON and extract the detailed error message.
+            $decoded_body = json_decode($body, true);
+
+            if (isset($decoded_body['errors'][0]['detail'])) {
+                $error_message = $decoded_body['errors'][0]['detail'];
+            }
+
+            // Log the error
             error_log($error_message);
+
+            // Return the extracted error message.
             return ['success' => false, 'error' => $error_message];
         }
     }

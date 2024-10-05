@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Plugin Name:     Square Sync for WooCommerce | Comprehensive Data Sync Between Square and WooCommerce
+ * Plugin Name:     Square Sync for Woocommerce
  * Requires Plugins: woocommerce
  * Plugin URI:      https://squaresyncforwoo.com
  * Description:     Easily Sync your WooCommerce Square data in real-time with the SquareSync for Woo. Stock, titles, descriptions, orders and more. 
@@ -11,7 +11,7 @@
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         4.0.0
+ * Version:         5.0.0
  * Requires at least: 5.4
  * Requires PHP:      7.4
  *
@@ -24,7 +24,7 @@ if (!defined('ABSPATH')) {
 
 final class SquareWooSync
 {
-    const VERSION = '4.0.0';
+    const VERSION = '5.0.0';
     const SLUG = 'squarewoosync';
 
     private $container = [];
@@ -89,7 +89,10 @@ final class SquareWooSync
 
         $this->includes();
         $this->init_hooks();
+        
+        add_filter('woocommerce_payment_gateways', [$this, 'add_gateway'], 5);
 
+        add_action( 'woocommerce_blocks_payment_method_type_registration', array( $this, 'register_payment_method_block_integrations' ), 5, 1 );
 
         do_action('SQUARE_WOO_SYNC_loaded');
     }
@@ -149,6 +152,36 @@ final class SquareWooSync
         $square = new \Pixeldev\SquareWooSync\REST\SquareController();
         add_action('update_square_inventory_cron',  [$square, 'update_square_inventory_function']);
     }
+
+    public function add_gateway($gateways)
+    {
+        // Initialize the gateway if it's not already set
+        if (empty($this->container['gateway'])) {
+            $this->container['gateway'] = new \Pixeldev\SquareWooSync\Payments\WC_SquareSync_Gateway(
+                'squaresync_credit',
+                'Square Payments by SquareSync for Woo',
+                'Allow customers to use Square to securely pay with their credit cards, GooglePay, and ApplePay'
+            );
+        }
+
+        // Add the gateway to WooCommerce gateways if it's not already added
+        if (!in_array($this->container['gateway'], $gateways, true)) {
+            $gateways[] = $this->container['gateway'];
+        }
+
+        return $gateways;
+    }
+
+    /**
+	 * Register the Square Credit Card checkout block integration class
+	 *
+	 * @since 2.5.0
+	 */
+	public function register_payment_method_block_integrations( $payment_method_registry ) {
+		if ( class_exists( '\Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType' ) ) {
+			$payment_method_registry->register( new \Pixeldev\SquareWooSync\Payments\Blocks\WC_SquareSync_Gateway_Blocks_Support() );
+		}
+	}
 
     private function is_request($type)
     {
