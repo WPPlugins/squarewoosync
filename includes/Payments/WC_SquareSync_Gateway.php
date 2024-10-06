@@ -1020,66 +1020,85 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway
 		try {
 			$order = wc_get_order($order_id);
 			$settings = get_option('square-woo-sync_settings', []);
-
+	
 			// Sanitize and validate token
 			$token = sanitize_text_field($_POST['wc-squaresync_credit-payment-nonce'] ?? $_POST['square_payment_token'] ?? '');
-
+	
 			if (empty($token)) {
 				return $this->handle_error($order_id, 'Payment token is missing.');
 			}
-
+	
 			$squareHelper = new SquareHelper();
 			$ordersController = new OrdersController();
 			$total_amount = intval(round($order->get_total() * 100));
-			error_log($total_amount);
 			$currency = $order->get_currency();
-
+	
 			// Retrieve or create the Square customer ID, log warning if missing but continue
 			$square_customer_id = $ordersController->getOrCreateSquareCustomer($order, $squareHelper);
 			if (!$square_customer_id) {
 				error_log("Warning: Square customer ID not available for Order ID: $order_id.");
 			}
-
+	
 			// Prepare and attempt to create the Square order, log warning if failed but continue
 			$square_order_response = $this->attempt_create_square_order($ordersController, $order, $square_customer_id, $squareHelper, $order_id);
 			if (!$square_order_response) {
 				error_log("Warning: Square order could not be created for Order ID: $order_id.");
 			}
-
+	
 			$this->check_net_amount_due($square_order_response, $total_amount, $currency, $order_id);
-
-			// Prepare payment data
+	
+			// Prepare payment data and check if 'order_id' is included
 			$payment_data = $this->prepare_payment_data($token, $order_id, $total_amount, $currency, $square_customer_id, $settings['location'], $square_order_response);
-
+			$is_order_included = isset($payment_data['order_id']);
+	
 			// Check for verification token and add to payment data if it exists
 			if (!empty($_POST['square_verification_token'])) {
 				$verification_token = sanitize_text_field($_POST['square_verification_token']);
 				$payment_data['verification_token'] = $verification_token;
 			}
-
-			// Process the payment
-			$payment_response = $squareHelper->square_api_request("/payments", 'POST', $payment_data);
-
+	
+			// First payment attempt with order ID (if included)
+			$payment_response = $squareHelper->square_api_request("/payments", 'POST', $payment_data, null, false);
+	
+			// Retry without order ID if payment fails and order ID was included
+			if (!$this->validate_payment_response($payment_response, $order_id) && $is_order_included) {
+				// Remove order_id from payment data and try again
+				unset($payment_data['order_id']);
+				$payment_response = $squareHelper->square_api_request("/payments", 'POST', $payment_data, null, false);
+	
+				// If the second attempt also fails, return the error
+				if (!$this->validate_payment_response($payment_response, $order_id)) {
+					// Extract the error message from the Square response.
+					$error_message = 'Square payment failed.';
+					if (isset($payment_response['error'])) {
+						$error_message = $payment_response['error'];
+					}
+	
+					// Pass the extracted error message to the handle_error method.
+					return $this->handle_error($order_id, $error_message);
+				}
+			} 
+			
 			if (!$this->validate_payment_response($payment_response, $order_id)) {
-				// Extract the error message from the Square response.
-				$error_message = 'Square payment failed.';  // Default error message.
+				// If no order ID was included initially and payment failed, return the error directly
+				$error_message = 'Square payment failed without order ID.';
 				if (isset($payment_response['error'])) {
 					$error_message = $payment_response['error'];
 				}
-
-				// Pass the extracted error message to the handle_error method.
+		
+				// Pass the extracted error message to the handle_error method
 				return $this->handle_error($order_id, $error_message);
 			}
-
+	
 			// Finalize the payment and update order status
 			$this->finalize_order_payment($order, $payment_response, $square_order_response, $total_amount);
-
+	
 			// Clear the cart and return success
 			WC()->cart->empty_cart();
-
+	
 			unset($token);
 			unset($_POST);
-
+	
 			return ['result' => 'success', 'redirect' => $this->get_return_url($order)];
 		} catch (\Exception $e) {
 			return $this->handle_exception($order_id, $e);

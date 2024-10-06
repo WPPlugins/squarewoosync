@@ -4,7 +4,7 @@ Tags: square,product sync,woocommerce square,payments
 Requires at least: 5.4
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 5.0.0
+Stable tag: 5.0.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -157,8 +157,11 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 5.0.1 =
+* Google pay hotfix
+
 = 5.0.0 =
-Integrate Square Payments
+* Integrate Square Payments
 
 = 4.0.0 =
 * Improvements in retreiving Square products
