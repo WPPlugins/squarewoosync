@@ -4,20 +4,24 @@ Tags: square,product sync,woocommerce square,payments
 Requires at least: 5.4
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 5.0.1
+Stable tag: 5.0.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Sync WooCommerce and Square data in real-time with Square Sync for Woo. Enjoy easy payment integration, inventory sync, customer details, orders, and more.
+Sync WooCommerce and Square in real-time. Easy payments, inventory sync, orders, customer details, and loyalty rewards with SquareSync for Woo.
 
 == Description ==
 Tired of juggling multiple platforms and constantly dealing with inventory challenges? SquareSync for WooCommerce is here to streamline your workflow! By connecting your WooCommerce store directly with Square, this powerful plugin synchronizes payments, inventory, orders, and transactions—all in real-time. No more manual updates or discrepancies! Your customers can enjoy seamless payments through Google Pay, Apple Pay, Afterpay, and more. For PRO users, real-time updates keep your business running smoothly, freeing you up to focus on what really matters: growing your business and delighting customers.
 
 ### Product Syncing Demo:
-https://www.youtube.com/watch?v=Ja_6UBHnDXk
+https://www.youtube.com/watch?v=bg0l32Zeuts
 
-### Customer Syncing Demo:
-https://www.youtube.com/watch?v=s3_T-4iXH_E
+### Customers and Role mapping demo:
+https://www.youtube.com/watch?v=K4Ac4q7vEGg
+
+
+### Square Loyalty program with WooCommerce:
+https://www.youtube.com/watch?v=kQtLJesQSGI
 
 ---
 
@@ -66,7 +70,7 @@ Want to reward loyal customers? With **SquareSync**, you can easily sync custome
 - **Export to Square**: Have an existing WooCommerce store? Easily export your products to Square with this handy feature.
 - **Hierarchical Category Import**: Organize your WooCommerce categories in sync with your Square inventory structure for better store management.
 - **Customer Sync & Role Mapping**: Sync customer data between Square and WooCommerce, and map Square customer groups to WordPress user roles for personalized offers and pricing.
-- **Square Loyalty Program (Coming Soon)**: Boost customer loyalty by letting customers earn and redeem points seamlessly across platforms.
+- **Square Loyalty Program: Boost customer loyalty by letting customers earn and redeem points seamlessly across platforms.
 
 ---
 
@@ -157,6 +161,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 5.0.2 =
+* Redirect Payment Settings to WooCommerce
+
 = 5.0.1 =
 * Google pay hotfix
 
