@@ -102,6 +102,17 @@ function attachTokenToForm(token) {
     .prependTo("form.checkout");
 }
 
+function attachTokenToMyAccountForm(token) {
+  console.log(token)
+  jQuery("<input>")
+    .attr({
+      type: "hidden",
+      name: "square_payment_token",
+      value: token,
+    })
+    .prependTo("#add_payment_method");
+}
+
 function attachVerificationTokenToForm(verificationToken) {
   jQuery("<input>")
     .attr({

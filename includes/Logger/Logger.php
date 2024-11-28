@@ -14,21 +14,22 @@ if (!defined('ABSPATH')) {
 class Logger
 {
     /**
-     * Queue to store log entries.
+     * Static queue to store log entries.
      *
      * @var SplQueue
      */
-    private $log_queue;
+    private static $log_queue;
 
     /**
-     * Constructor for Async_Logger.
-     *
      * Initializes the log queue and registers the shutdown action.
+     * This method should be called before using any other Logger functionality.
      */
-    public function __construct()
+    public static function init()
     {
-        $this->log_queue = new \SplQueue();
-        add_action('shutdown', array($this, 'process_log_queue'));
+        if (is_null(self::$log_queue)) {
+            self::$log_queue = new \SplQueue();
+        }
+        add_action('shutdown', array(__CLASS__, 'process_log_queue'));
     }
 
     /**
@@ -38,9 +39,13 @@ class Logger
      * @param string $message The log message.
      * @param array  $context Additional context for the log entry.
      */
-    public function log($level, $message, $context = array())
+    public static function log($level, $message, $context = array())
     {
-        $this->log_queue->enqueue(array(
+        if (is_null(self::$log_queue)) {
+            self::init(); // Ensure the queue is initialized before logging
+        }
+
+        self::$log_queue->enqueue(array(
             'level'     => $level,
             'message'   => $message,
             'context'   => $context,
@@ -53,7 +58,7 @@ class Logger
      *
      * Writes each log entry in the queue to the database at the end of script execution.
      */
-    public function process_log_queue()
+    public static function process_log_queue()
     {
         global $wpdb;
         $table_name = $wpdb->prefix . 'square_woo_sync_logs';
@@ -64,8 +69,8 @@ class Logger
             return; // Exit if table does not exist
         }
 
-        while (!$this->log_queue->isEmpty()) {
-            $log_entry = $this->log_queue->dequeue();
+        while (!self::$log_queue->isEmpty()) {
+            $log_entry = self::$log_queue->dequeue();
 
             $result = $wpdb->insert(
                 $table_name,
@@ -81,17 +86,15 @@ class Logger
             if ($result === false) {
                 error_log("Failed to insert log entry: " . $wpdb->last_error);
             } else {
-                $this->maintain_log_limit();
+                self::maintain_log_limit();
             }
         }
     }
 
     /**
      * Maintains the log limit by deleting the oldest entry if the limit is exceeded.
-     *
-     * @param string $table_name The name of the table where logs are stored.
      */
-    private function maintain_log_limit(): void
+    private static function maintain_log_limit(): void
     {
         global $wpdb;
         $table_name = $wpdb->prefix . 'square_woo_sync_logs';
@@ -115,7 +118,7 @@ class Logger
      * @param array $args Optional. Arguments to retrieve log entries.
      * @return array|\WP_Error Array of log entries or WP_Error on failure.
      */
-    public function get_square_woo_sync_logs($args = [])
+    public static function get_square_woo_sync_logs($args = [])
     {
         global $wpdb;
 

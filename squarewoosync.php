@@ -11,9 +11,10 @@
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         5.0.2
+ * Version:         5.0.4
  * Requires at least: 5.4
  * Requires PHP:      7.4
+ * Tested up to: 6.7
  *
  * @package         SquareWooSync
  */
@@ -22,9 +23,12 @@ if (!defined('ABSPATH')) {
     exit; // Exit if accessed directly
 }
 
+use Pixeldev\SquareWooSync\Logger\Logger;
+use Pixeldev\SquareWooSync\Payments\Blocks\WC_SquareSync_Gateway_Blocks_Support;
+
 final class SquareWooSync
 {
-    const VERSION = '5.0.2';
+    const VERSION = '5.0.4';
     const SLUG = 'squarewoosync';
 
     private $container = [];
@@ -89,10 +93,9 @@ final class SquareWooSync
 
         $this->includes();
         $this->init_hooks();
-        
-        add_filter('woocommerce_payment_gateways', [$this, 'add_gateway'], 5);
 
-        add_action( 'woocommerce_blocks_payment_method_type_registration', array( $this, 'register_payment_method_block_integrations' ), 5, 1 );
+        add_filter('woocommerce_payment_gateways', [$this, 'add_gateway'], 5);
+        add_action('woocommerce_blocks_payment_method_type_registration', array($this, 'register_payment_method_block_integrations'), 5, 1);
 
         do_action('SQUARE_WOO_SYNC_loaded');
     }
@@ -110,8 +113,6 @@ final class SquareWooSync
 
     public function deactivate()
     {
-        $cron_manager = new \Pixeldev\SquareWooSync\Cron\CronManager();
-        $cron_manager->stop_cron();
     }
 
     public function woocommerce_missing_notice()
@@ -137,17 +138,17 @@ final class SquareWooSync
         if ($this->is_request('admin')) {
             $this->container['admin_menu'] = new Pixeldev\SquareWooSync\Admin\Menu();
         }
+
+        Logger::init();
+
         $this->container['assets'] = new Pixeldev\SquareWooSync\Assets\Manager();
-        $this->container['rest_api'] = new Pixeldev\SquareWooSync\REST\Api();
-        $this->container['sync_product'] = new Pixeldev\SquareWooSync\Woo\SyncProduct();
+        $this->container['rest_api'] = new Pixeldev\SquareWooSync\REST\Api();  
     }
 
     public function init_hooks()
     {
         add_filter('plugin_action_links_' . plugin_basename(__FILE__), [$this, 'plugin_action_links']);
 
-        $settings = new \Pixeldev\SquareWooSync\REST\SettingsController();
-        add_action('export_products_to_square', [$settings, 'handle_export_to_square']);
 
         $square = new \Pixeldev\SquareWooSync\REST\SquareController();
         add_action('update_square_inventory_cron',  [$square, 'update_square_inventory_function']);
@@ -173,15 +174,17 @@ final class SquareWooSync
     }
 
     /**
-	 * Register the Square Credit Card checkout block integration class
-	 *
-	 * @since 2.5.0
-	 */
-	public function register_payment_method_block_integrations( $payment_method_registry ) {
-		if ( class_exists( '\Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType' ) ) {
-			$payment_method_registry->register( new \Pixeldev\SquareWooSync\Payments\Blocks\WC_SquareSync_Gateway_Blocks_Support() );
-		}
-	}
+     * Register the Square Credit Card checkout block integration class
+     *
+     * @since 2.5.0
+     */
+    public function register_payment_method_block_integrations($payment_method_registry)
+    {
+        if (class_exists('\Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType')) {
+            $blocks = new WC_SquareSync_Gateway_Blocks_Support;
+            $payment_method_registry->register($blocks);
+        }
+    }
 
     private function is_request($type)
     {
@@ -207,12 +210,11 @@ final class SquareWooSync
     {
         $settings_link = '<a href="' . esc_url(admin_url('admin.php?page=squarewoosync#/settings/general')) . '">' . esc_html__('Settings', 'squarewoosync') . '</a>';
         $documentation_link = '<a href="' . esc_url('https://squaresyncforwoo.com/documentation') . '" target="_blank">' . esc_html__('Documentation', 'squarewoosync') . '</a>';
-
-        $pro_link = '<a href="' . esc_url('https://squaresyncforwoo.com/') . '" target="_blank">' . esc_html__('Go Pro', 'squarewoosync') . '</a>';
+        $pro = '<a href="' . esc_url('https://squaresyncforwoo.com/') . '" target="_blank">' . esc_html__('Go Pro', 'squarewoosync') . '</a>';
 
         $links[] = $settings_link;
         $links[] = $documentation_link;
-        $links[] = $pro_link;
+        $links[] = $pro;
 
         return $links;
     }
@@ -220,11 +222,6 @@ final class SquareWooSync
     static function square_woo_sync_uninstall()
     {
         global $wpdb;
-
-        require_once __DIR__ . '/includes/Cron/CronManager.php';
-
-        $cron_manager = new \Pixeldev\SquareWooSync\Cron\CronManager();
-        $cron_manager->stop_cron();
 
         $wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}square_woo_sync_logs");
         delete_option('square-woo-sync_settings');
@@ -237,6 +234,7 @@ function squarewoosync_init()
 {
     return SquareWooSync::init();
 }
+
 
 if (class_exists('SquareWooSync')) {
     squarewoosync_init();
@@ -267,5 +265,34 @@ function squarewoosync_save_variation_settings_fields($post_id)
     if (isset($_POST['square_product_id'][$post_id])) {
         $square_product_id = sanitize_text_field($_POST['square_product_id'][$post_id]);
         update_post_meta($post_id, 'square_product_id', esc_attr($square_product_id));
+    }
+}
+
+add_action('restrict_manage_posts', 'filter_products_by_square_product_id');
+function filter_products_by_square_product_id()
+{
+    global $typenow;
+    if ($typenow == 'product') {
+        $value = isset($_GET['square_product_id']) ? $_GET['square_product_id'] : '';
+        ?>
+        <select name="square_product_id">
+            <option value=""><?php _e('Filter by Square Product ID', 'woocommerce'); ?></option>
+            <option value="no_square_id" <?php selected($value, 'no_square_id'); ?>><?php _e('No Square Product ID', 'woocommerce'); ?></option>
+        </select>
+<?php
+    }
+}
+
+add_filter('pre_get_posts', 'filter_products_by_square_product_id_query');
+function filter_products_by_square_product_id_query($query)
+{
+    global $typenow, $pagenow;
+    if ($typenow == 'product' && is_admin() && $pagenow == 'edit.php' && isset($_GET['square_product_id']) && $_GET['square_product_id'] == 'no_square_id') {
+        $query->set('meta_query', array(
+            array(
+                'key' => 'square_product_id',
+                'compare' => 'NOT EXISTS'
+            )
+        ));
     }
 }

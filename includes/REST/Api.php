@@ -41,9 +41,6 @@ class Api
                 \Pixeldev\SquareWooSync\REST\SquareController::class,
                 \Pixeldev\SquareWooSync\REST\LogController::class,
                 \Pixeldev\SquareWooSync\REST\OrdersController::class,
-                \Pixeldev\SquareWooSync\REST\LoyaltyController::class,
-                \Pixeldev\SquareWooSync\REST\ProductMatcher::class,
-                \Pixeldev\SquareWooSync\REST\CustomersController::class,
             ]
         );
 

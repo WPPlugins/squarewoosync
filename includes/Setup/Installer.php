@@ -30,9 +30,6 @@ class Installer
 
         // Register and create tables.
         $this->create_tables();
-
-        // Initialize and schedule the cron job.
-        $this->init_cron();
     }
 
     /**
@@ -47,6 +44,7 @@ class Installer
         $settings = get_option('square-woo-sync_settings', []);
         if (!$settings) {
             update_option('square-woo-sync_settings', array(
+                'environment' => 'live',
                 "location" => "",
                 "squareAuto" => array(
                     "isActive" => false,
@@ -71,7 +69,12 @@ class Installer
                 ),
                 'orders' => [
                     'enabled' => false,
-                    'stage' => 'processing'
+                    'stage' => 'processing',
+                    'transactions' =>  false,
+                    'pickupMethod' =>  'local_pickup',
+                    'statusSync' => false,
+                    'orderImport' => false,
+                    'orderImportAllLocations' => false
                 ],
                 'cron' => [
                     'enabled' => false,
@@ -193,22 +196,6 @@ class Installer
         }
     }
 
-
-    /**
-     * Initialize and schedule the cron job.
-     *
-     * @since 0.0.1
-     *
-     * @return void
-     */
-    private function init_cron(): void
-    {
-        // Assuming your CronManager takes care of checking if the cron job is already scheduled
-        $cronManager = new CronManager();
-        $cronManager->maybe_schedule_cron();
-    }
-
-
     /**
      * Update plugin version and installation time options.
      *
@@ -218,10 +205,10 @@ class Installer
      */
     public function add_version(): void
     {
-        $installed = get_option(Keys::SquareWooSync_INSTALLED);
+        $installed = get_option(Keys::SQUAREWOOSYNC_INSTALLED);
 
         if (!$installed) {
-            update_option(Keys::SquareWooSync_INSTALLED, time());
+            update_option(Keys::SQUAREWOOSYNC_INSTALLED, time());
         }
 
         update_option(Keys::SQUAREWOOSYNC_VERSION, SQUAREWOOSYNC_VERSION);

@@ -48,7 +48,6 @@ class Menu
             $submenu[$slug][] = [esc_html__('Customers', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/customers'];
             $submenu[$slug][] = [esc_html__('Orders', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/orders'];
             $submenu[$slug][] = [esc_html__('Settings', 'squarewoosync'), $capability, 'admin.php?page=' . $slug . '#/settings/general'];
-            $submenu[$slug][] = [esc_html__('GO PRO', 'squarewoosync'), $capability, 'https://squaresyncforwoo.com/'];
         }
     }
 

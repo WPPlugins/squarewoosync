@@ -41,14 +41,14 @@ abstract class RESTController extends WP_REST_Controller
 
 
     public function check_ip_permission() {
-        $allowed_ips = ['54.245.1.154', '34.202.99.168', '54.212.177.79', '107.20.218.8'];
-        $remote_ip = $_SERVER['REMOTE_ADDR'];
+        // $allowed_ips = ['54.245.1.154', '34.202.99.168', '54.212.177.79', '107.20.218.8'];
+        // $remote_ip = $_SERVER['REMOTE_ADDR'];
 
-        if (in_array($remote_ip, $allowed_ips)) {
+        // if (in_array($remote_ip, $allowed_ips)) {
             return true;
-        }
+        // }
 
-        return new \WP_Error('rest_forbidden', __('You do not have permissions to access this resource.'), ['status' => 403]);
+        // return new \WP_Error('rest_forbidden', __('You do not have permissions to access this resource.'), ['status' => 403]);
 
     }
 

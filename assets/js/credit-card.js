@@ -13,6 +13,7 @@ const cardTypeMapping = {
 // Initialize Credit Card Payment
 function initCreditCardPayment(payments, creditCardPaymentRequest) {
   const cardFormContainer = document.getElementById("card-container");
+  const cardForm = document.querySelector(".sq-card-wrapper");
 
   if (!cardFormContainer) {
     console.error("Credit card form container not found.");
@@ -21,6 +22,10 @@ function initCreditCardPayment(payments, creditCardPaymentRequest) {
 
   if (!payments || !creditCardPaymentRequest) {
     console.error("Payments or creditCardPaymentRequest object is missing.");
+    return;
+  }
+
+  if (cardForm) {
     return;
   }
 
@@ -37,6 +42,12 @@ function initCreditCardPayment(payments, creditCardPaymentRequest) {
 
 // Process Credit Card Payment
 async function processCreditCardPayment(payments, creditCardPaymentRequest) {
+  const savedPaymentToken = jQuery('input[name="wc-squaresync_credit-payment-token"]:checked').val();
+  if (savedPaymentToken && savedPaymentToken !== 'new') {
+    // Using saved payment method, skip card processing and validation
+    return true;
+  }
+
   if (!card) {
     console.error("Card form not initialized.");
     logPaymentError("Card form not initialized.");
@@ -56,6 +67,7 @@ async function processCreditCardPayment(payments, creditCardPaymentRequest) {
 
     const tokenResult = await card.tokenize();
 
+
     if (tokenResult.status === "OK") {
       const token = tokenResult.token;
       const cardBrand = tokenResult.details.card.brand;
@@ -71,7 +83,13 @@ async function processCreditCardPayment(payments, creditCardPaymentRequest) {
         return false;
       }
 
-      attachTokenToForm(token); // Attach the token to the form
+      if (SquareConfig.context === 'account') {
+        attachTokenToMyAccountForm(token)
+      } else {
+        attachTokenToForm(token); // Attach the token to the form
+      }
+
+     
 
       // Prepare billing data for verification
       const billingData = {
@@ -90,6 +108,13 @@ async function processCreditCardPayment(payments, creditCardPaymentRequest) {
       };
 
       const orderTotal = creditCardPaymentRequest.total.amount;
+
+      if (SquareConfig.context === 'account') {
+        jQuery("#payment-loader").hide();
+        return true;
+      }
+
+      
       const verificationDetails = buildVerificationDetails(
         billingData,
         token,
@@ -114,7 +139,7 @@ async function processCreditCardPayment(payments, creditCardPaymentRequest) {
       }
     } else {
       logPaymentError(
-        "Card tokenization failed: " + JSON.stringify(tokenResult.errors)
+        "Card tokenization failed: " + tokenResult.errors.map(error => error.message).join(", ")
       );
       jQuery("#payment-loader").hide();
       clearStoredTokens();

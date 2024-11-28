@@ -18,7 +18,7 @@ class Keys
      *
      * @since 0.0.1
      */
-    const SquareWooSync_INSTALLED = 'square-woo-sync_installed';
+    const SQUAREWOOSYNC_INSTALLED = 'square-woo-sync_installed';
 
     /**
      * Job place version key.

@@ -84,6 +84,9 @@ msgstr ""
 msgid "Error fetching logs from the database."
 msgstr ""
 
+#: includes/REST/LicenceController.php:134
+msgid "licence key removed"
+msgstr ""
 
 #: includes/REST/LogController.php:90
 msgid "Unable to retrieve logs"

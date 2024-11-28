@@ -70,8 +70,7 @@ class LogController extends RESTController
      */
     public function get_logs(): WP_REST_Response
     {
-        $logger = new Logger();
-        $logs = $logger->get_square_woo_sync_logs(array('limit' => 1000, 'offset' => 0));
+        $logs = Logger::get_square_woo_sync_logs(array('limit' => 1000, 'offset' => 0));
     
         if (isset($logs) && is_array($logs)) {
             // Process each log to ensure the context is JSON-friendly
@@ -100,29 +99,29 @@ class LogController extends RESTController
     public function write_log(WP_REST_Request $request): WP_REST_Response
     {
 
-        $logger = new Logger();
+        
 
         try {
             $log = array_map('sanitize_text_field', $request->get_param('log'));
 
             if (!isset($log['type'], $log['message'], $log['context'])) {
-                $logger->log('error', esc_html__('Invalid log parameters', 'squarewoosync'));
+                Logger::log('error', esc_html__('Invalid log parameters', 'squarewoosync'));
                 return new WP_REST_Response(
                     new WP_Error(400, 'invalid_log_parameters', esc_html__('Log parameters are missing or incomplete', 'squarewoosync')),
                     400
                 );
             }
 
-            $logger->log($log['type'], $log['message'], $log['context']);
+            Logger::log($log['type'], $log['message'], $log['context']);
             return new WP_REST_Response(['message' => esc_html__('success', 'squarewoosync')], 200);
         } catch (\InvalidArgumentException $e) {
-            $logger->log('error', esc_html__('Invalid argument: ', 'squarewoosync') . $e->getMessage());
+            Logger::log('error', esc_html__('Invalid argument: ', 'squarewoosync') . $e->getMessage());
             return new WP_REST_Response(
                 new WP_Error(400, 'invalid_argument', esc_html($e->getMessage())),
                 400
             );
         } catch (\Exception $e) {
-            $logger->log('error', esc_html__('Exception encountered: ', 'squarewoosync') . $e->getMessage());
+            Logger::log('error', esc_html__('Exception encountered: ', 'squarewoosync') . $e->getMessage());
 
             return new WP_REST_Response(
                 new WP_Error(500, 'internal_server_error', esc_html($e->getMessage())),
