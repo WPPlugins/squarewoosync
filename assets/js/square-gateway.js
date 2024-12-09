@@ -71,6 +71,17 @@ let walletPaymentRequest;
     }
   });
 
+  jQuery(document).ready(function () {
+    jQuery('form.checkout').on('change', 'input[name="payment_method"]', function () {
+      const selectedPaymentMethod = jQuery('input[name="payment_method"]:checked').val();
+      if (selectedPaymentMethod === "squaresync_credit") {
+        initializeSquarePayments();
+        toggleCardFields();
+      }
+    });
+  });
+
+
 
 
   if (SquareConfig.context === 'account') {
@@ -84,12 +95,12 @@ let walletPaymentRequest;
   // Handle the place order button click
   let paymentInProgress = false;
   jQuery(document).on("click", "#place_order", function (e) {
-   
+
     const selectedPaymentMethod = jQuery('input[name="payment_method"]:checked').val();
 
     if (selectedPaymentMethod === "squaresync_credit") {
       if (paymentInProgress) return;
-  
+
       e.preventDefault();
       paymentInProgress = true;
 
@@ -126,7 +137,7 @@ let walletPaymentRequest;
 // Function to toggle card fields visibility based on selected payment token
 function toggleCardFields() {
   const savedPaymentToken = jQuery('input[name="wc-squaresync_credit-payment-token"]:checked').val();
-  if (savedPaymentToken && savedPaymentToken!== 'new') {
+  if (savedPaymentToken && savedPaymentToken !== 'new') {
     // Saved payment method selected, hide all card fields
     jQuery('#payment-form').hide();
     jQuery('.woocommerce-SavedPaymentMethods-saveNew').hide();

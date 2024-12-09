@@ -11,7 +11,7 @@
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         5.0.4
+ * Version:         5.0.6
  * Requires at least: 5.4
  * Requires PHP:      7.4
  * Tested up to: 6.7
@@ -28,7 +28,7 @@ use Pixeldev\SquareWooSync\Payments\Blocks\WC_SquareSync_Gateway_Blocks_Support;
 
 final class SquareWooSync
 {
-    const VERSION = '5.0.4';
+    const VERSION = '5.0.6';
     const SLUG = 'squarewoosync';
 
     private $container = [];

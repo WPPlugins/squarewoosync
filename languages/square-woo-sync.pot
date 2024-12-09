@@ -1,14 +1,14 @@
 # Copyright (c) 2024 Liam Hillier. All Rights Reserved.
 msgid ""
 msgstr ""
-"Project-Id-Version: Square Sync for Woocommerce 5.0.3\n"
+"Project-Id-Version: Square Sync for Woocommerce 5.0.6\n"
 "Report-Msgid-Bugs-To: https://github.com/LiamHillier/square-woo-sync/issues\n"
 "Last-Translator: liam@pixeldev.com.au\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2024-11-28T18:55:48+11:00\n"
+"POT-Creation-Date: 2024-12-10T10:32:41+11:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: squarewoosync\n"
@@ -60,7 +60,7 @@ msgid "Orders"
 msgstr ""
 
 #: includes/Admin/Menu.php:50
-#: squarewoosync.php:213
+#: squarewoosync.php:211
 msgid "Settings"
 msgstr ""
 
@@ -208,22 +208,22 @@ msgstr ""
 msgid "Failed to process products: "
 msgstr ""
 
-#: squarewoosync.php:123
+#: squarewoosync.php:121
 msgid "SquareWooSync requires WooCommerce to be installed and activated."
 msgstr ""
 
-#: squarewoosync.php:214
+#: squarewoosync.php:212
 msgid "Documentation"
 msgstr ""
 
-#: squarewoosync.php:215
+#: squarewoosync.php:213
 msgid "Go Pro"
 msgstr ""
 
-#: squarewoosync.php:255
+#: squarewoosync.php:253
 msgid "Square Product ID"
 msgstr ""
 
-#: squarewoosync.php:257
+#: squarewoosync.php:255
 msgid "Enter the Square product ID here."
 msgstr ""
