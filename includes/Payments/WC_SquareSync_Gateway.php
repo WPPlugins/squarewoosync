@@ -200,7 +200,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
           'diners'     => 'Diners Club',
           'union'     => 'UnionPay',
         ],
-        'default'     => ['VISA', 'MC', 'AMEX', 'DISC', 'DINERS', 'JCB'],
+        'default'     => ['visa', 'mastercard', 'amex', 'discover', 'jcb', 'diners', 'union'],
         'description' => 'Hold control and click to select multiple',
 
       ],

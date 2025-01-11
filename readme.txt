@@ -5,7 +5,7 @@ Tags: square,product sync,woocommerce square,payments
 Requires at least: 5.4
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 5.0.6
+Stable tag: 5.0.7
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,7 +38,7 @@ SquareSync for WooCommerce makes your WooCommerce Square integration effortless.
 
 -   **Real-Time Sync:** Get instant updates for orders, inventory, pricing, customers and all product data.
 -   **Auto Order import/Export**	Automatically import your Square orders into WooCommerce and vise-versa
--   **Order status syncing**	Automatically sync your Square order statuses to WooCommerce
+-   **Order status syncing**	Automatically sync your Square order statuses to WooCommerce and vise-versa
 -   **Local Pickup Mapping**	Map your Square local pickup fullfillment method with WooCommerce
 -   **Square Modifiers**	Map your Square product modifiers to WooCommerce orders
 -   **Automated Scheduling:** Set automatic sync intervals—no manual intervention needed.
@@ -108,6 +108,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 5.0.7 =
+* Set Default card type
+
 = 5.0.6 =
 * Legacy checkout fix
 

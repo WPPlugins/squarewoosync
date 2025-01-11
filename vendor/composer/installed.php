@@ -3,7 +3,7 @@
         'name' => 'pixeldev/squarewoosync',
         'pretty_version' => 'dev-main',
         'version' => 'dev-main',
-        'reference' => '01134fd98efa7623bce1fffcb15359ff102aaeea',
+        'reference' => 'dda01ed6f28a0413ad1a368f94306d2122f3affc',
         'type' => 'project',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -13,7 +13,7 @@
         'pixeldev/squarewoosync' => array(
             'pretty_version' => 'dev-main',
             'version' => 'dev-main',
-            'reference' => '01134fd98efa7623bce1fffcb15359ff102aaeea',
+            'reference' => 'dda01ed6f28a0413ad1a368f94306d2122f3affc',
             'type' => 'project',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
