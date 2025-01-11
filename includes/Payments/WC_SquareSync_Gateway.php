@@ -40,6 +40,14 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
     $this->supports = [
       'products',
       'tokenization',
+      // Add subscription support
+      'subscriptions',
+      'subscription_cancellation',
+      'subscription_suspension',
+      'subscription_reactivation',
+      'subscription_amount_changes',
+      'subscription_date_changes',
+      'multiple_subscriptions',
     ];
 
     $this->init_form_fields();
@@ -84,6 +92,98 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
 
     // disable auto features when gateway enabled
     add_action('update_option_woocommerce_squaresync_credit_settings', [$this, 'on_square_sync_gateway_enabled'], 10, 2);
+
+    add_action(
+      'woocommerce_scheduled_subscription_payment_' . $this->id,
+      [$this, 'scheduled_subscription_payment'],
+      10,
+      2
+    );
+  }
+
+  /**
+   * Charge a scheduled subscription payment.
+   *
+   * @param float    $amount_to_charge The amount to charge this renewal.
+   * @param WC_Order $renewal_order    The renewal order object.
+   */
+  public function scheduled_subscription_payment($amount_to_charge, $renewal_order)
+  {
+    try {
+      // 1. Get user and saved tokens
+      $user_id   = $renewal_order->get_user_id();
+      // Get the subscription from the renewal order
+      $subscriptions = wcs_get_subscriptions_for_renewal_order($renewal_order->get_id());
+      if (empty($subscriptions)) {
+        throw new \Exception('No subscriptions found for this renewal order.');
+      }
+
+      // Usually one subscription, but handle multiple just in case
+      $subscription = reset($subscriptions);
+
+      // Read the token ID from the subscription’s meta
+      $token_id = $subscription->get_meta('_payment_method_token');
+
+      if (! $token_id) {
+        throw new \Exception('No valid saved token found for subscription renewal.');
+      }
+
+      // Then load the token itself
+      $payment_token = \WC_Payment_Tokens::get($token_id);
+
+      if (!$payment_token) {
+        throw new \Exception('Token object not found in WooCommerce.');
+      }
+
+      // 2. Get the Square card ID from the token & the Square customer ID from user meta
+      $square_card_id       = $payment_token->get_token();
+      $square_customer_id   = get_user_meta($user_id, 'square_customer_id', true);
+
+      // 3. Convert $amount_to_charge to the smallest currency unit (e.g. cents)
+      $ordersController = new OrdersController();
+      $multiplier       = $ordersController->get_currency_multiplier();
+      $total_amount     = intval(round($amount_to_charge * $multiplier));
+      $currency         = $renewal_order->get_currency();
+
+      // 4. Prepare the body for the Square charge request
+      // (Similar to your process_payment logic)
+      $payment_data = [
+        'idempotency_key' => wp_generate_uuid4(),
+        'source_id'       => $square_card_id, // previously saved card ID
+        'amount_money'    => [
+          'amount'   => $total_amount,
+          'currency' => $currency,
+        ],
+        'location_id'     => $this->location_id,
+        'customer_id'     => $square_customer_id,
+        'autocomplete'    => true,
+        'reference_id'    => 'Subscription Renewal ' . $renewal_order->get_order_number(),
+      ];
+
+      // 5. Send the charge request to Square
+      $squareHelper    = new SquareHelper();
+      $charge_response = $squareHelper->square_api_request('/payments', 'POST', $payment_data, null, false);
+
+      if (empty($charge_response['success']) || false === $charge_response['success']) {
+        $error_message = isset($charge_response['error']) ? $charge_response['error'] : 'Square renewal payment failed.';
+        throw new \Exception($error_message);
+      }
+
+      // 6. Mark the renewal order as paid
+      $payment_id = $charge_response['data']['payment']['id'];
+      $renewal_order->payment_complete($payment_id);
+      $renewal_order->add_order_note(sprintf(
+        __('Subscription renewal of %1$s via Square succeeded. Transaction ID: %2$s', 'squarewoosync-pro'),
+        wc_price($amount_to_charge),
+        $payment_id
+      ));
+    } catch (\Exception $e) {
+      // If something failed, mark the order as failed & add a note
+      $renewal_order->update_status('failed', sprintf(
+        __('Square renewal failed: %s', 'squarewoosync-pro'),
+        $e->getMessage()
+      ));
+    }
   }
 
   public function on_square_sync_gateway_enabled($old_value, $new_value)
@@ -208,7 +308,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
       'square_mode' => [
         'title'       => 'Environment Mode',
         'type'        => 'select',
-        'description' => 'Choose the environment mode. You must also change your Square access token and location via SquareSync plugin settings <a href="/wp-admin/admin.php?page=squarewoosync#/settings/general">here</a>',
+        'description' => 'Choose the environment mode. You must also change your Square access token and location via SquareSync plugin settings <a href="/wp-admin/admin.php?page=squarewoosync-pro#/settings/general">here</a>',
         'default'     =>  $settings['environment'] ?? 'live',
         'options'     => ['sandbox' => 'Sandbox', 'live' => 'Live'],
       ],
@@ -596,6 +696,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
     $payment_request = array();
     $context         = ! empty($_POST['context']) ? wc_clean(wp_unslash($_POST['context'])) : '';
 
+
     try {
       if ('product' === $context) {
         $product_id = ! empty($_POST['product_id']) ? wc_clean(wp_unslash($_POST['product_id'])) : 0;
@@ -610,6 +711,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
       } else {
         $payment_request = $this->get_payment_request_for_context($context);
       }
+
 
       if (empty($payment_request)) {
         /* translators: Context (product, cart, checkout or page) */
@@ -660,7 +762,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
               'is_pay_for_order_page' => $is_pay_for_order_page,
             )
           );
-        } elseif (isset(WC()->cart) && $this->allowed_for_cart()) {
+        } elseif (isset(WC()->cart)) {
           WC()->cart->calculate_totals();
           $payment_request = $this->build_payment_request(WC()->cart->total);
         }
@@ -838,36 +940,52 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
    *
    * @since 2.3
    * @param string $amount - format '100.00'
-   * @param array $data
+   * @param array  $data
    * @return array
+   * @throws \Exception
    */
   public function build_payment_request($amount, $data = array())
   {
+    // 1) Ensure we have a cart, unless you specifically allow building requests without a cart
     if (!WC()->cart) {
       throw new \Exception('Cart not available.');
     }
 
+    // 2) Figure out if we're on the "pay for order" page
     $is_pay_for_order_page = isset($data['is_pay_for_order_page']) ? $data['is_pay_for_order_page'] : false;
-    $order_id = isset($data['order_id']) ? $data['order_id'] : 0;
+    $order_id              = isset($data['order_id']) ? $data['order_id'] : 0;
 
+    // 3) Decide if we should request a shipping contact
     if ($is_pay_for_order_page) {
-      $request_shipping_contact = false;
+      $request_shipping_contact = false; // Typically no shipping info on pay-for-order pages
     } else {
       $request_shipping_contact = isset(WC()->cart) && WC()->cart->needs_shipping();
     }
 
-    $order_data = array();
+    // 4) Parse the store's default country code (e.g. "US" even if the user has "US:CA")
+    //    Fallback to 'US' if empty or invalid
+    $default_country = get_option('woocommerce_default_country');
+    if (empty($default_country)) {
+      $default_country = 'US'; // fallback
+    }
+    // If stored as 'US:CA', split on ':' to get just 'US'
+    $country_bits = explode(':', $default_country);
+    $country_only = strtoupper($country_bits[0]);
+
+    // 5) Merge $data with sensible defaults, including valid countryCode/currencyCode
     $data = wp_parse_args(
       $data,
       array(
         'requestShippingContact' => $request_shipping_contact,
         'requestEmailAddress'    => true,
         'requestBillingContact'  => true,
-        'countryCode'            => substr(get_option('woocommerce_default_country'), 0, 2),
-        'currencyCode'           => get_woocommerce_currency(),
+        'countryCode'            => $country_only,                // e.g. 'US'
+        'currencyCode'           => get_woocommerce_currency() ?: 'USD',
       )
     );
 
+    // 6) If we're on a pay-for-order page, gather the order's totals
+    $order_data = array();
     if ($is_pay_for_order_page) {
       $order = wc_get_order($order_id);
       $order_data = array(
@@ -878,13 +996,14 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
         'taxes'    => $order->get_total_tax(),
       );
 
+      // Remove these keys from $data since we won't pass them back down
       unset($data['is_pay_for_order_page'], $data['order_id']);
     }
 
-    // Retrieve shipping method from WooCommerce session
+    // 7) If we need shipping options, retrieve them
     if (true === $data['requestShippingContact']) {
       $chosen_shipping_methods = WC()->session->get('chosen_shipping_methods');
-      $shipping_packages = WC()->shipping()->get_packages();
+      $shipping_packages       = WC()->shipping()->get_packages();
 
       $shippingOptions = array();
 
@@ -898,35 +1017,38 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
         }
       }
 
-      // Sort shipping options to make sure the chosen method is at the top
+      // Sort so that the chosen shipping method is on top
       if (!empty($chosen_shipping_methods[0])) {
         usort($shippingOptions, function ($a, $b) use ($chosen_shipping_methods) {
-          return $a['id'] === $chosen_shipping_methods[0] ? -1 : 1;
+          return ($a['id'] === $chosen_shipping_methods[0]) ? -1 : 1;
         });
       }
 
-      // Assign the sorted shipping options
       $data['shippingOptions'] = $shippingOptions;
     }
 
+    // 8) Always build a valid 'total' object, even if $amount is 0.00
     $data['total'] = array(
       'label'   => get_bloginfo('name', 'display') . esc_html($this->total_label_suffix),
       'amount'  => number_format($amount, 2, '.', ''),
       'pending' => false,
     );
 
-    // Ensure line items are included in the payment request
+    // 9) Build line items from either the cart or the order
+    //    (We only do so if it's not "My Account" context, or you can skip them if total=0)
     $data['lineItems'] = $this->build_payment_request_line_items($order_data);
 
+    // If it's the "account" context for adding a payment method, skip extras
     if (isset($data['context']) && $data['context'] === 'account') {
       $data['requestShippingContact'] = false;
-      $data['shippingOptions'] = array();
-      $data['lineItems'] = array();  // Skip unnecessary line items
+      $data['shippingOptions']        = array();
+      $data['lineItems']             = array();  // Not needed when simply adding a payment method
     }
 
 
     return $data;
   }
+
 
 
   /**
@@ -1051,7 +1173,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
     // Check if tokenization is supported and the user is logged in
     if ($this->supports('tokenization') && is_user_logged_in()) {
       $user_id = get_current_user_id();
-      $tokens = WC_Payment_Tokens::get_customer_tokens($user_id, $this->id);
+      $tokens = \WC_Payment_Tokens::get_customer_tokens($user_id, $this->id);
 
       if (!empty($tokens)) {
         if (!is_account_page()) {
@@ -1067,8 +1189,13 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
       // Render the credit card fields on Checkout page
       $this->render_checkout_payment_form();
       // Display the 'Save payment method' checkbox only on Checkout page
-      if ($this->supports('tokenization') && is_user_logged_in()) {
-        $this->save_payment_method_checkbox();
+      if (
+        ! class_exists('WC_Subscriptions_Cart') ||
+        ! \WC_Subscriptions_Cart::cart_contains_subscription()
+      ) {
+        if ($this->supports('tokenization') && is_user_logged_in()) {
+          $this->save_payment_method_checkbox();
+        }
       }
     }
   }
@@ -1130,29 +1257,71 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
 <?php
   }
 
+
   public function process_payment($order_id)
   {
     try {
+      $order             = wc_get_order($order_id);
+      $settings          = get_option('square-woo-sync_settings', []);
+      $squareHelper      = new SquareHelper();
+      $ordersController  = new OrdersController();
+      $multiplier        = $ordersController->get_currency_multiplier();
+      $user_id           = $order->get_user_id();
 
-      $order = wc_get_order($order_id);
-      $settings = get_option('square-woo-sync_settings', []);
+      // Retrieve the token ID from POST
+      $token_id = isset($_POST['wc-' . $this->id . '-payment-token'])
+      ? wc_clean($_POST['wc-' . $this->id . '-payment-token'])
+      : '';
+
+      /**
+         * ------------------------------------------------
+         * FORCE TOKENIZATION IF ORDER CONTAINS SUBSCRIPTION
+         * ------------------------------------------------
+         */
+        if (
+          class_exists('WC_Subscriptions')
+          && wcs_order_contains_subscription($order) // If the order has a subscription
+      ) {
+          // If they're NOT using an existing saved token (i.e. $token_id = '' or 'new'),
+          // force "save payment method" so that a new token is created.
+          if (empty($token_id) || 'new' === $token_id) {
+              // This ensures the code path for "save new card" is triggered further down
+              $_POST['wc-' . $this->id . '-new-payment-method'] = 'true';
+              $_POST['wc-squaresync_credit-new-payment-method']  = '1';
+          }
+      }
+
 
       // Handle multiple data formats by checking for specific tokens in the POST data
-      $square_verification_token = sanitize_text_field($_POST['square_verification_token'] ?? ($_POST['wc-squaresync_credit-buyer-verification-token'] ?? ''));
-      $square_payment_token = sanitize_text_field($_POST['square_payment_token'] ?? ($_POST['wc-squaresync_credit-payment-nonce'] ?? ''));
+      $square_verification_token = sanitize_text_field(
+        $_POST['square_verification_token']
+          ?? ($_POST['wc-squaresync_credit-buyer-verification-token'] ?? '')
+      );
+      $square_payment_token = sanitize_text_field(
+        $_POST['square_payment_token']
+          ?? ($_POST['wc-squaresync_credit-payment-nonce'] ?? '')
+      );
 
-      // Check if a saved payment token is used
-      $token_id = isset($_POST['wc-' . $this->id . '-payment-token']) ? wc_clean($_POST['wc-' . $this->id . '-payment-token']) : '';
 
+      // We'll keep a reference to the WC_Payment_Token_CC object if it exists
+      $payment_token = null;
+      $square_token  = '';
+
+      // Determine if the order total is greater than 0
+      $total_amount = intval(round($order->get_total() * $multiplier));
+      $currency     = $order->get_currency();
+
+      // If user chose an existing saved token, load it
       if ($token_id && $token_id !== 'new') {
         // Use the saved token
         $payment_token = \WC_Payment_Tokens::get($token_id);
 
         if (!$payment_token || $payment_token->get_user_id() !== get_current_user_id()) {
-          wc_add_notice(__('Invalid payment method. Please try again.', 'squarewoosync'), 'error');
+          wc_add_notice(__('Invalid payment method. Please try again.', 'squarewoosync-pro'), 'error');
           return;
         }
 
+        // The actual Square card ID (e.g. ccof:xxxx)
         $square_token = $payment_token->get_token();
       } else {
         // Process a new payment method with square_payment_token
@@ -1163,144 +1332,215 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
         }
       }
 
-      $squareHelper = new SquareHelper();
-      $ordersController = new OrdersController();
-      $multiplier = $ordersController->get_currency_multiplier();
-
-      $total_amount = intval(round($order->get_total() * $multiplier));
-      $currency = $order->get_currency();
-
       // Retrieve or create the Square customer ID, log warning if missing but continue
       $square_customer_id = $ordersController->getOrCreateSquareCustomer($order, $squareHelper);
       if (!$square_customer_id) {
         error_log("Warning: Square customer ID not available for Order ID: $order_id.");
       }
 
-      $user_id = $order->get_user_id();
       if ($user_id) {
         update_user_meta($user_id, 'square_customer_id', $square_customer_id);
       }
 
-      // Prepare and attempt to create the Square order, log warning if failed but continue
-      $square_order_response = $this->attempt_create_square_order($ordersController, $order, $square_customer_id, $squareHelper, $order_id);
+      // Create a Square order for record-keeping or loyalty, but handle gracefully
+      $square_order_response = $this->attempt_create_square_order(
+        $ordersController,
+        $order,
+        $square_customer_id,
+        $squareHelper,
+        $order_id
+      );
+
       if (!$square_order_response) {
         error_log("Warning: Square order could not be created for Order ID: $order_id.");
       }
 
-
-      // Fetch the updated Square order after redeeming the reward
-      $updated_square_order_response = $square_order_response;
       
+      // If we have a valid Square order ID, fetch the updated Square order
+      $updated_square_order_response = null;
+      if (isset($square_order_response['data']['order']['id'])) {
+        $updated_square_order_response = $squareHelper->square_api_request(
+          '/orders/' . $square_order_response['data']['order']['id']
+        );
+      } else {
+        $updated_square_order_response = $square_order_response;
+      }
 
-      // Get the updated net amount due from the Square order
       $square_order_net_amount_due = isset($updated_square_order_response['data']['order']['net_amount_due_money']['amount'])
         ? intval($updated_square_order_response['data']['order']['net_amount_due_money']['amount'])
         : 0;
 
-
-      // Compare with WooCommerce total and apply rounding adjustment if necessary
+      // Rounding adjustment if net_amount_due != total_amount
       if ($square_order_net_amount_due !== $total_amount) {
-        // Calculate rounding adjustment
         $rounding_adjustment = $square_order_net_amount_due - $total_amount;
-        $multiplier = $ordersController->get_currency_multiplier();
+        $multiplier          = $ordersController->get_currency_multiplier();
 
-        // Update the Square order by adding a service charge for the rounding adjustment
         $service_charge = [
-          'name' => 'Rounding Adjustment',
-          'calculation_phase' => 'TOTAL_PHASE', // Applies to total
-          'amount_money' => [
-            'amount' => $rounding_adjustment * $multiplier, // Multiply by 100 to convert to cents
+          'name'              => 'Rounding Adjustment',
+          'calculation_phase' => 'TOTAL_PHASE',
+          'amount_money'      => [
+            'amount'   => $rounding_adjustment * $multiplier,
             'currency' => $currency,
           ],
-          'taxable' => false, // Not taxable
-          'scope' => 'ORDER', // Applies to the entire order
+          'taxable' => false,
+          'scope'   => 'ORDER',
         ];
 
-        // Update Square order with the service charge
-        $square_order_response = $squareHelper->square_api_request(
-          '/orders/' . $square_order_response['data']['order']['id'],
-          'PUT',
-          [
-            'idempotency_key' => wp_generate_uuid4(),
-            'order' => [
-              'service_charges' => [$service_charge],
-              'location_id' => $settings['location'],
-              'version' => $square_order_response['data']['order']['version']
+        if (isset($square_order_response['data']['order']['id'])) {
+          $square_order_response = $squareHelper->square_api_request(
+            '/orders/' . $square_order_response['data']['order']['id'],
+            'PUT',
+            [
+              'idempotency_key' => wp_generate_uuid4(),
+              'order' => [
+                'service_charges' => [$service_charge],
+                'location_id'     => $settings['location'],
+                'version'         => $square_order_response['data']['order']['version'],
+              ],
             ]
-          ]
+          );
+        }
+      }
+
+      /**
+       * ------------------------------------------------
+       * HANDLE ZERO-TOTAL vs NON-ZERO TOTAL
+       * ------------------------------------------------
+       */
+      if ($total_amount > 0) {
+        // Non-zero total: proceed with Square charge
+
+        // Prepare payment data
+        $payment_data = $this->prepare_payment_data(
+          $square_token,
+          $order_id,
+          $total_amount,
+          $currency,
+          $square_customer_id,
+          $settings['location'],
+          $square_order_response
+        );
+
+        if (!empty($square_verification_token)) {
+          $payment_data['verification_token'] = $square_verification_token;
+        }
+
+        // Process the payment with Square
+        $payment_response = $squareHelper->square_api_request("/payments", 'POST', $payment_data, null, false);
+        if (!$this->validate_payment_response($payment_response, $order_id)) {
+          // If payment failed, handle error
+          $error_message = 'Square payment failed.';
+          if (isset($payment_response['error'])) {
+            $error_message = $payment_response['error'];
+          }
+
+
+          return $this->handle_error($order_id, $error_message);
+        }
+
+        // Payment success
+        $payment_id = $payment_response['data']['payment']['id'];
+
+        // If user wants to save a NEW payment method
+        if (
+          (isset($_POST['wc-' . $this->id . '-new-payment-method']) && 'true' === $_POST['wc-' . $this->id . '-new-payment-method'])
+          || (isset($_POST['wc-squaresync_credit-new-payment-method']) && '1' === $_POST['wc-squaresync_credit-new-payment-method'])
+        ) {
+          // Only if user didn't choose an existing token
+          if (empty($token_id) || $token_id === 'new') {
+            // Use the payment ID to save the card in Square
+            $card_response = $this->save_card_on_square($payment_id, $square_customer_id);
+            if (!$card_response['success']) {
+              wc_add_notice(__('There was a problem saving your payment method.', 'squarewoosync-pro'), 'error');
+            } else {
+              // Create a new payment token in WooCommerce
+              $card_data = $card_response['data']['card'];
+
+              $payment_token = new \WC_Payment_Token_CC();
+              $payment_token->set_token($card_data['id']); // The card ID from Square
+              $payment_token->set_gateway_id($this->id);
+              $payment_token->set_card_type(strtolower($card_data['card_brand']));
+              $payment_token->set_last4($card_data['last_4']);
+              $payment_token->set_expiry_month($card_data['exp_month']);
+              $payment_token->set_expiry_year($card_data['exp_year']);
+              $payment_token->set_user_id(get_current_user_id());
+              $payment_token->save();
+
+              // Link this token to the order
+              $order->add_payment_token($payment_token->get_id());
+            }
+          }
+        }
+
+        // Finalize the payment and update order status
+        $this->finalize_order_payment($order, $payment_response, $square_order_response, $total_amount);
+      } else {
+        // total_amount == 0 : Skip Square charge, but still "complete" the payment
+        // If user wants to save a card, we do so via the "square_payment_token" nonce (not an actual payment ID)
+
+
+        // If the user wants to save a new payment method
+        if (
+          (isset($_POST['wc-' . $this->id . '-new-payment-method']) && 'true' === $_POST['wc-' . $this->id . '-new-payment-method'])
+          || (isset($_POST['wc-squaresync_credit-new-payment-method']) && '1' === $_POST['wc-squaresync_credit-new-payment-method'])
+        ) {
+
+          if (empty($token_id) || $token_id === 'new') {
+            $card_response = $this->save_card_on_square($square_token, $square_customer_id);
+            if (!$card_response['success']) {
+              wc_add_notice(
+                __('There was a problem saving your payment method (0 total).', 'squarewoosync-pro'),
+                'error'
+              );
+            } else {
+              $card_data = $card_response['data']['card'];
+
+              // Create a new payment token in WooCommerce
+              $payment_token = new \WC_Payment_Token_CC();
+              $payment_token->set_token($card_data['id']); // The card ID from Square
+              $payment_token->set_gateway_id($this->id);
+              $payment_token->set_card_type(strtolower($card_data['card_brand']));
+              $payment_token->set_last4($card_data['last_4']);
+              $payment_token->set_expiry_month($card_data['exp_month']);
+              $payment_token->set_expiry_year($card_data['exp_year']);
+              $payment_token->set_user_id(get_current_user_id());
+              $payment_token->save();
+
+              // Optionally link this token to the order
+              $order->add_payment_token($payment_token->get_id());
+            }
+          }
+        }
+
+        // Mark the order as paid because total is 0
+        $order->payment_complete();
+        $order->add_order_note(
+          __('Order total was $0; no Square charge needed. Payment method saved if requested.', 'squarewoosync-pro')
         );
       }
 
+      // Handle subscriptions (attach token if available)
+      if (class_exists('WC_Subscriptions') && wcs_order_contains_subscription($order)) {
+        if ($payment_token && $payment_token->get_id()) {
+          $subscriptions = wcs_get_subscriptions_for_order($order);
 
-      // Prepare payment data and check if 'order_id' is included
-      $payment_data = $this->prepare_payment_data(
-        $square_token,
-        $order_id,
-        $total_amount,
-        $currency,
-        $square_customer_id,
-        $settings['location'],
-        $square_order_response
-      );
+          foreach ($subscriptions as $subscription) {
+            $subscription->update_meta_data('_payment_method_token', $payment_token->get_id());
+            $subscription->set_payment_method($this->id);
 
-      $is_order_included = isset($payment_data['order_id']);
+            if (method_exists($subscription, 'add_payment_token')) {
+              $subscription->add_payment_token($payment_token->get_id());
+            }
 
-      // Add verification token to payment data if it exists
-      if (!empty($square_verification_token)) {
-        $payment_data['verification_token'] = $square_verification_token;
-      }
-
-      // Process the payment
-      $payment_response = $squareHelper->square_api_request("/payments", 'POST', $payment_data, null, false);
-
-      if (!$this->validate_payment_response($payment_response, $order_id)) {
-        // If payment failed, handle the error
-        $error_message = 'Square payment failed.';
-        if (isset($payment_response['error'])) {
-          $error_message = $payment_response['error'];
-        }
-
-        // Pass the extracted error message to the handle_error method
-        return $this->handle_error($order_id, $error_message);
-      }
-
-      // Get the payment ID from the response
-      $payment_id = $payment_response['data']['payment']['id'];
-
-
-
-      if (
-        (isset($_POST['wc-' . $this->id . '-new-payment-method']) && 'true' === $_POST['wc-' . $this->id . '-new-payment-method'])
-        || (isset($_POST['wc-squaresync_credit-new-payment-method']) && '1' === $_POST['wc-squaresync_credit-new-payment-method'])
-        && empty($token_id) // Ensure it's a new payment method
-      ) {
-        // Use the payment ID to save the card
-        $card_response = $this->save_card_on_square($payment_id, $square_customer_id);
-
-        if (!$card_response['success']) {
-          wc_add_notice(__('There was a problem saving your payment method.', 'squarewoosync'), 'error');
-          // Handle the error as needed
-        } else {
-          $card_data = $card_response['data']['card'];
-
-          // Create a new payment token
-          $payment_token = new \WC_Payment_Token_CC();
-          $payment_token->set_token($card_data['id']); // The card ID from Square
-          $payment_token->set_gateway_id($this->id);
-          $payment_token->set_card_type(strtolower($card_data['card_brand']));
-          $payment_token->set_last4($card_data['last_4']);
-          $payment_token->set_expiry_month($card_data['exp_month']);
-          $payment_token->set_expiry_year($card_data['exp_year']);
-          $payment_token->set_user_id(get_current_user_id());
-          $payment_token->save();
+            $subscription->save();
+          }
         }
       }
 
-      // Finalize the payment and update order status
-      $this->finalize_order_payment($order, $payment_response, $square_order_response, $total_amount);
-
-      // Clear the cart and return success
+      // Clear the cart
       WC()->cart->empty_cart();
+
+
       return ['result' => 'success', 'redirect' => $this->get_return_url($order)];
     } catch (\Exception $e) {
       return $this->handle_exception($order_id, $e);
@@ -1308,13 +1548,12 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
   }
 
 
-
   // Error handling function
   private function handle_error($order_id, $message)
   {
     // Recalculate the cart totals
     WC()->cart->calculate_totals();
-    wc_add_notice(__('Payment error: ', 'squarewoosync') . $message, 'error');
+    wc_add_notice(__('Payment error: ', 'squarewoosync-pro') . $message, 'error');
     error_log("Order ID $order_id: $message");
     return ['result' => 'failure', 'redirect' => wc_get_checkout_url()];
   }
@@ -1389,7 +1628,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
     }
     $order->payment_complete($payment_response['data']['payment']['id']);
     $order->add_order_note(sprintf(
-      __('Payment of %1$s via Square successfully completed (Square Transaction ID: %2$s)', 'squarewoosync'),
+      __('Payment of %1$s via Square successfully completed (Square Transaction ID: %2$s)', 'squarewoosync-pro'),
       wc_price($total_amount / $multiplier),
       $payment_response['data']['payment']['id']
     ));
@@ -1398,7 +1637,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
   // Handle exceptions
   private function handle_exception($order_id, $exception)
   {
-    wc_add_notice(__('Payment error: An unexpected error occurred. Please try again.', 'squarewoosync'), 'error');
+    wc_add_notice(__('Payment error: An unexpected error occurred. Please try again.', 'squarewoosync-pro'), 'error');
     error_log("Payment processing exception for Order ID: $order_id - " . $exception->getMessage());
     return ['result' => 'failure', 'redirect' => wc_get_checkout_url()];
   }
@@ -1410,7 +1649,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
   {
     // Verify nonce for security
     if (!isset($_POST['nonce_sec']) || !wp_verify_nonce($_POST['nonce_sec'], 'sws_add_payment_method')) {
-      wc_add_notice(__('Nonce verification failed', 'squarewoosync'), 'error');
+      wc_add_notice(__('Nonce verification failed', 'squarewoosync-pro'), 'error');
       wp_redirect(wc_get_account_endpoint_url('payment-methods'));
       exit;
     }
@@ -1418,7 +1657,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
     $token = sanitize_text_field($_POST['square_payment_token'] ?? '');
 
     if (empty($token)) {
-      wc_add_notice(__('Payment token is missing.', 'squarewoosync'), 'error');
+      wc_add_notice(__('Payment token is missing.', 'squarewoosync-pro'), 'error');
       wp_redirect(wc_get_account_endpoint_url('payment-methods'));
       exit;
     }
@@ -1430,7 +1669,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
     $square_customer_id = $this->getOrCreateSquareCustomerByUser($user_id, $squareHelper);
 
     if (!$square_customer_id) {
-      wc_add_notice(__('Could not retrieve or create Square customer.', 'squarewoosync'), 'error');
+      wc_add_notice(__('Could not retrieve or create Square customer.', 'squarewoosync-pro'), 'error');
       wp_redirect(wc_get_account_endpoint_url('payment-methods'));
       exit;
     }
@@ -1439,7 +1678,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
     $card_response = $this->save_card_on_square($token, $square_customer_id);
 
     if (!$card_response['success']) {
-      wc_add_notice(__('There was a problem adding your payment method: Invalid card data.', 'squarewoosync'), 'error');
+      wc_add_notice(__('There was a problem adding your payment method: Invalid card data.', 'squarewoosync-pro'), 'error');
       wp_redirect(wc_get_account_endpoint_url('payment-methods'));
       exit;
     }
@@ -1459,9 +1698,9 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
 
     if ($payment_token->get_id()) {
       // Success
-      wc_add_notice(__('Payment method added successfully.', 'squarewoosync'), 'success');
+      wc_add_notice(__('Payment method added successfully.', 'squarewoosync-pro'), 'success');
     } else {
-      wc_add_notice(__('There was a problem saving your payment method.', 'squarewoosync'), 'error');
+      wc_add_notice(__('There was a problem saving your payment method.', 'squarewoosync-pro'), 'error');
     }
 
     // Redirect to the payment methods page
@@ -1567,4 +1806,5 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
     // Handle cases where customer creation failed
     return false;
   }
+
 }

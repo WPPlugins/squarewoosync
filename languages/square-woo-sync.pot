@@ -1,14 +1,14 @@
 # Copyright (c) 2025 Liam Hillier. All Rights Reserved.
 msgid ""
 msgstr ""
-"Project-Id-Version: Square Sync for Woocommerce 5.0.6\n"
+"Project-Id-Version: Square Sync for Woocommerce 5.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/LiamHillier/square-woo-sync/issues\n"
 "Last-Translator: liam@pixeldev.com.au\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2025-01-11T11:21:10+11:00\n"
+"POT-Creation-Date: 2025-01-11T18:09:29+11:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: squarewoosync\n"
@@ -35,7 +35,6 @@ msgid "SquareSync for Woo"
 msgstr ""
 
 #: includes/Abstracts/RESTController.php:35
-#: includes/Payments/WC_SquareSync_Gateway.php:1413
 msgid "Nonce verification failed"
 msgstr ""
 
@@ -66,43 +65,6 @@ msgstr ""
 
 #: includes/Logger/Logger.php:155
 msgid "Error fetching logs from the database."
-msgstr ""
-
-#: includes/Payments/WC_SquareSync_Gateway.php:1152
-msgid "Invalid payment method. Please try again."
-msgstr ""
-
-#: includes/Payments/WC_SquareSync_Gateway.php:1281
-#: includes/Payments/WC_SquareSync_Gateway.php:1464
-msgid "There was a problem saving your payment method."
-msgstr ""
-
-#: includes/Payments/WC_SquareSync_Gateway.php:1317
-msgid "Payment error: "
-msgstr ""
-
-#: includes/Payments/WC_SquareSync_Gateway.php:1392
-msgid "Payment of %1$s via Square successfully completed (Square Transaction ID: %2$s)"
-msgstr ""
-
-#: includes/Payments/WC_SquareSync_Gateway.php:1401
-msgid "Payment error: An unexpected error occurred. Please try again."
-msgstr ""
-
-#: includes/Payments/WC_SquareSync_Gateway.php:1421
-msgid "Payment token is missing."
-msgstr ""
-
-#: includes/Payments/WC_SquareSync_Gateway.php:1433
-msgid "Could not retrieve or create Square customer."
-msgstr ""
-
-#: includes/Payments/WC_SquareSync_Gateway.php:1442
-msgid "There was a problem adding your payment method: Invalid card data."
-msgstr ""
-
-#: includes/Payments/WC_SquareSync_Gateway.php:1462
-msgid "Payment method added successfully."
 msgstr ""
 
 #: includes/REST/LogController.php:89

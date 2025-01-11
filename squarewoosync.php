@@ -11,7 +11,7 @@
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         5.0.7
+ * Version:         5.1.0
  * Requires at least: 5.4
  * Requires PHP:      7.4
  * Tested up to: 6.7
