@@ -99,8 +99,11 @@ class OrdersController extends RESTController
         return new WP_REST_Response(['error' => esc_html__('Square API error: ', 'squarewoosync') . esc_html($response['error'])], 502);
       }
 
+
+      $payment_gateways = WC()->payment_gateways->payment_gateways();
+
       $settings = get_option('square-woo-sync_settings', []);
-      if (isset($settings['orders']['transactions']) && $settings['orders']['transactions'] === true) {
+      if ((isset($settings['orders']['transactions']) && $settings['orders']['transactions'] === true) || (isset($payment_gateways['squaresync_credit']) && $payment_gateways['squaresync_credit']->enabled === 'yes')) {
         $payResponse = $this->payForOrder($response['data']['order'], $square);
 
         if (isset($payResponse['error'])) {
@@ -279,7 +282,7 @@ class OrdersController extends RESTController
     // Add the note field only if the WooCommerce order contains a note
     $customer_note = $order->get_customer_note();
     if (!empty($customer_note)) {
-        $order_data['order']['note'] = mb_substr($customer_note, 0, 500); // Limit to 500 characters
+      $order_data['order']['note'] = mb_substr($customer_note, 0, 500); // Limit to 500 characters
     }
 
     $taxes_enabled = get_option('woocommerce_calc_taxes') === 'yes';

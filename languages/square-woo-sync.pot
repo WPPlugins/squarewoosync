@@ -1,14 +1,14 @@
 # Copyright (c) 2025 Liam Hillier. All Rights Reserved.
 msgid ""
 msgstr ""
-"Project-Id-Version: Square Sync for Woocommerce 5.1.0\n"
+"Project-Id-Version: Square Sync for Woocommerce 5.1.1\n"
 "Report-Msgid-Bugs-To: https://github.com/LiamHillier/square-woo-sync/issues\n"
 "Last-Translator: liam@pixeldev.com.au\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2025-01-11T18:09:29+11:00\n"
+"POT-Creation-Date: 2025-01-21T12:49:08+11:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.10.0\n"
 "X-Domain: squarewoosync\n"
@@ -59,7 +59,7 @@ msgid "Orders"
 msgstr ""
 
 #: includes/Admin/Menu.php:50
-#: squarewoosync.php:211
+#: squarewoosync.php:212
 msgid "Settings"
 msgstr ""
 
@@ -101,27 +101,27 @@ msgid "Square Orders API error: "
 msgstr ""
 
 #: includes/REST/OrdersController.php:99
-#: includes/REST/OrdersController.php:109
+#: includes/REST/OrdersController.php:112
 msgid "Square API error: "
 msgstr ""
 
-#: includes/REST/OrdersController.php:107
+#: includes/REST/OrdersController.php:110
 msgid "Square Payment API error: "
 msgstr ""
 
-#: includes/REST/OrdersController.php:125
+#: includes/REST/OrdersController.php:128
 msgid "Order and Transaction created in Square, receipt: #"
 msgstr ""
 
-#: includes/REST/OrdersController.php:145
+#: includes/REST/OrdersController.php:148
 msgid "Order created in Square"
 msgstr ""
 
-#: includes/REST/OrdersController.php:152
+#: includes/REST/OrdersController.php:155
 msgid "Failed to create order: "
 msgstr ""
 
-#: includes/REST/OrdersController.php:959
+#: includes/REST/OrdersController.php:962
 msgid "Woocommerce not installed or activated"
 msgstr ""
 
@@ -174,18 +174,18 @@ msgstr ""
 msgid "SquareWooSync requires WooCommerce to be installed and activated."
 msgstr ""
 
-#: squarewoosync.php:212
+#: squarewoosync.php:213
 msgid "Documentation"
 msgstr ""
 
-#: squarewoosync.php:213
+#: squarewoosync.php:214
 msgid "Go Pro"
 msgstr ""
 
-#: squarewoosync.php:253
+#: squarewoosync.php:254
 msgid "Square Product ID"
 msgstr ""
 
-#: squarewoosync.php:255
+#: squarewoosync.php:256
 msgid "Enter the Square product ID here."
 msgstr ""

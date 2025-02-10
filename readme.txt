@@ -5,7 +5,7 @@ Tags: square,product sync,woocommerce square,payments
 Requires at least: 5.4
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 5.1.0
+Stable tag: 5.1.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,6 +13,9 @@ Sync WooCommerce and Square in real-time. Easy payments, inventory sync, orders,
 
 == Description ==
 SquareSync for WooCommerce makes your WooCommerce Square integration effortless. Connect WooCommerce directly with Square to automatically sync products, inventory, orders, and customer data. No more manual updates or inventory mismatches. Offer versatile payment options like Google Pay, Apple Pay, Afterpay, and standard credit cards, and keep your store running smoothly with real-time syncing available in the Pro version.
+
+### :
+https://www.youtube.com/watch?v=bg0l32Zeuts
 
 
 ## Why Choose SquareSync for Your WooCommerce Square Integration?
@@ -38,6 +41,8 @@ SquareSync for WooCommerce makes your WooCommerce Square integration effortless.
 ### PRO Features:
 
 -   **Real-Time Sync:** Get instant updates for orders, inventory, pricing, customers and all product data.
+-   **Redeem Gift cards:** Allow customers to redeem their in-store bought gift cards.
+-   **Purcahse gift cards:** Allow customers buy gift cards with varying amounts online (COMING SOON)
 -   **Auto Order import/Export**	Automatically import your Square orders into WooCommerce and vise-versa
 -   **Order status syncing**	Automatically sync your Square order statuses to WooCommerce and vise-versa
 -   **Local Pickup Mapping**	Map your Square local pickup fullfillment method with WooCommerce
@@ -57,7 +62,7 @@ SquareSync for WooCommerce makes your WooCommerce Square integration effortless.
 
 Learn more at [squaresyncforwoo.com](https://squaresyncforwoo.com)
 
-### Product Syncing Demo:
+### Product & Payments Demo:
 https://www.youtube.com/watch?v=bg0l32Zeuts
 
 ### Customers and Role mapping demo:
@@ -107,8 +112,13 @@ We provide dedicated customer support for any questions or issues you may encoun
 2-Square Inventory Import
 3-Dynamic Data Import
 4-Order and Transaction Sync
+5-Payments
+6-Sync Feed
 
 == Changelog ==
+= 5.1.1 =
+* Fix auto order sync for non Square-Sync gateways
+
 = 5.1.0 =
 * Add woocommerce subscriptions support
 
