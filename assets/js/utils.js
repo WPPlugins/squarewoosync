@@ -2,14 +2,7 @@
 
 let paymentRequestRef = null; // This replaces the useRef in React
 let paymentRequest = null; // This replaces the useState in React
-/**
- * Builds and returns the payment request object.
- *
- * @param {Object} payments - The Square payments object used to create the payment request.
- * @param {boolean} needsShipping - A value from the Block checkout that indicates whether shipping is required.
- * @param {boolean} couponApplied - Indicates if a coupon has been applied to the checkout.
- * @returns {Promise<Object>} The payment request object or null if not ready.
- */
+
 function initPaymentRequest(payments, needsShipping, couponApplied) {
   if (!payments) {
     console.error("Payments object is required to create payment request.");
@@ -35,11 +28,28 @@ function initPaymentRequest(payments, needsShipping, couponApplied) {
       try {
         const __paymentRequestObject = JSON.parse(__paymentRequestJson);
         // Filter out other shipping options and include only the selected shipping method
-        if (__paymentRequestObject.shippingOptions && selectedShippingMethod) {
-          __paymentRequestObject.shippingOptions =
-            __paymentRequestObject.shippingOptions.filter((option) => {
-              return option.id === selectedShippingMethod;
-            });
+        if (__paymentRequestObject) {
+          if (Array.isArray(__paymentRequestObject.lineItems)) {
+            // const shippingIndex = __paymentRequestObject.lineItems.findIndex(
+            //   (item) => item.label?.toLowerCase().includes("shipping")
+            // );
+            // if (shippingIndex !== -1) {
+            //   __paymentRequestObject.lineItems.splice(shippingIndex, 1);
+            // }
+
+            const discountIndex = __paymentRequestObject.lineItems.findIndex(
+              (item) => item.label?.toLowerCase().includes("discount")
+            );
+            if (discountIndex !== -1) {
+              __paymentRequestObject.lineItems.splice(discountIndex, 1);
+            }
+          }
+
+          if (needsShipping) {
+            __paymentRequestObject.requestShippingAddress = true;
+            // const shippingOptions = await buildAdvancedShippingOptions();
+            // __paymentRequestObject.shippingOptions = shippingOptions;
+          }
         }
 
         if (!paymentRequestRef) {
@@ -92,6 +102,73 @@ function getPaymentRequest() {
   });
 }
 
+async function getAjaxUrl(action) {
+  return SquareConfig.wc_ajax_url.replace(
+    "%%endpoint%%",
+    `square_digital_wallet_${action}`
+  );
+}
+
+async function recalculateTotals(data) {
+  return new Promise((resolve, reject) => {
+    jQuery.ajax({
+      url: SquareConfig.ajax_url,
+      type: "POST",
+      data: {
+        action: "recalculate_totals", // Your PHP handler action
+        ...data, // Spread the data into the request
+      },
+      success: function (response) {
+        if (response.success) {
+          resolve(response.data); // Resolve with the data
+        } else {
+          reject(response.data); // Reject with the error data
+        }
+      },
+      error: function (error) {
+        reject("Error occurred: " + error.statusText);
+      },
+    });
+  });
+}
+
+async function handleShippingAddressChanged(shippingContact) {
+  const data = {
+    context: "checkout",
+    shipping_contact: shippingContact,
+    security: SquareConfig.recalculate_totals_nonce,
+    is_pay_for_order_page: "false",
+  };
+
+  const response = await recalculateTotals(data);
+  return response;
+}
+
+/**
+ * @param {Object} option
+ *   Example: { amount: "15.00", id: "flat_rate:1", label: "Flat rate" }
+ */
+async function handleShippingOptionChanged(option) {
+  // option.id typically matches the WooCommerce shipping method input value: "flat_rate:1", "free_shipping:2", etc.
+  const shippingRadio = jQuery(
+    `input[name="shipping_method[0]"][value="${option.id}"]`
+  );
+
+  if (shippingRadio.length) {
+    // Check the radio for this shipping method
+    shippingRadio.prop("checked", true);
+
+    // Trigger WooCommerce to recalculate totals
+    // Many themes or plugins watch these events:
+    shippingRadio.trigger("change");
+    jQuery("body").trigger("update_checkout");
+  } else {
+    console.warn(
+      `No matching shipping method input found in WooCommerce for "${option.id}"`
+    );
+  }
+}
+
 function attachTokenToForm(token) {
   jQuery("<input>")
     .attr({
@@ -103,7 +180,6 @@ function attachTokenToForm(token) {
 }
 
 function attachTokenToMyAccountForm(token) {
-  console.log(token)
   jQuery("<input>")
     .attr({
       type: "hidden",

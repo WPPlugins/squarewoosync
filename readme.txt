@@ -5,7 +5,7 @@ Tags: square,product sync,woocommerce square,payments
 Requires at least: 5.4
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 5.1.1
+Stable tag: 5.2.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,9 +13,6 @@ Sync WooCommerce and Square in real-time. Easy payments, inventory sync, orders,
 
 == Description ==
 SquareSync for WooCommerce makes your WooCommerce Square integration effortless. Connect WooCommerce directly with Square to automatically sync products, inventory, orders, and customer data. No more manual updates or inventory mismatches. Offer versatile payment options like Google Pay, Apple Pay, Afterpay, and standard credit cards, and keep your store running smoothly with real-time syncing available in the Pro version.
-
-### :
-https://www.youtube.com/watch?v=bg0l32Zeuts
 
 
 ## Why Choose SquareSync for Your WooCommerce Square Integration?
@@ -41,12 +38,10 @@ https://www.youtube.com/watch?v=bg0l32Zeuts
 ### PRO Features:
 
 -   **Real-Time Sync:** Get instant updates for orders, inventory, pricing, customers and all product data.
--   **Redeem Gift cards:** Allow customers to redeem their in-store bought gift cards.
--   **Purcahse gift cards:** Allow customers buy gift cards with varying amounts online (COMING SOON)
 -   **Auto Order import/Export**	Automatically import your Square orders into WooCommerce and vise-versa
 -   **Order status syncing**	Automatically sync your Square order statuses to WooCommerce and vise-versa
 -   **Local Pickup Mapping**	Map your Square local pickup fullfillment method with WooCommerce
--   **Square Modifiers**	Map your Square product modifiers to WooCommerce orders
+-   **Square Modifiers**	Sync your Square product modifiers to WooCommerce products and orders.
 -   **Automated Scheduling:** Set automatic sync intervals—no manual intervention needed.
 -   **Product Matching:** Easily connect existing WooCommerce products with Square items.
 -   **Auto Product Creation:** Add products in WooCommerce and have them instantly created in Square, and vice versa.
@@ -62,7 +57,7 @@ https://www.youtube.com/watch?v=bg0l32Zeuts
 
 Learn more at [squaresyncforwoo.com](https://squaresyncforwoo.com)
 
-### Product & Payments Demo:
+### Product Syncing Demo:
 https://www.youtube.com/watch?v=bg0l32Zeuts
 
 ### Customers and Role mapping demo:
@@ -112,10 +107,12 @@ We provide dedicated customer support for any questions or issues you may encoun
 2-Square Inventory Import
 3-Dynamic Data Import
 4-Order and Transaction Sync
-5-Payments
-6-Sync Feed
 
 == Changelog ==
+= 5.2.0 =
+* Added afterpay / clearpay support
+* legacy checkout reliability improvements
+
 = 5.1.1 =
 * Fix auto order sync for non Square-Sync gateways
 

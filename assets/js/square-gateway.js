@@ -1,157 +1,180 @@
-let payments; // Declare a global variable for payments
-let creditCardPaymentRequest;
-let walletPaymentRequest;
+(function ($) {
 
+  let payments = null;
+  let walletPaymentRequest = null;
+  let paymentInProgress = false;
 
+  let alreadyInitialized = false; // Guard for initial load
 
-(function (jQuery) {
-  // Function to initialize Square payments
-  async function initializeSquarePayments() {
+  // Debounce timer
+  let squareInitTimeout = null;
+  const DEBOUNCE_DELAY = 150;
+
+  // We remove lastKnownTotal logic & the booleans, allowing each partial refresh to re-init
+
+  /**
+   * Debounces the Square init calls so multiple near-simultaneous triggers
+   * only cause a single actual initialization attempt.
+   */
+  function scheduleSquareInit() {
+    if (squareInitTimeout) {
+      clearTimeout(squareInitTimeout);
+    }
+    squareInitTimeout = setTimeout(handleSquareInit, DEBOUNCE_DELAY);
+  }
+
+  /**
+   * Main initialization if squaresync_credit is chosen.
+   * Called after the debounce timer.
+   */
+  async function handleSquareInit() {
+    const selectedMethod = $('#payment input[name="payment_method"]:checked').val();
+    if (selectedMethod !== 'squaresync_credit') {
+      return;
+    }
+
+    // const existingIframe = $(".sq-card-iframe-container iframe");
+
+    // if (alreadyInitialized && existingIframe.length > 0) {
+    //   return;
+    // }
+
     clearStoredTokens();
 
-    if (typeof Square !== "undefined") {
-      try {
+    if (typeof Square === 'undefined') {
+      console.error('Square Web Payments SDK not loaded');
+      return;
+    }
+
+    try {
+      // Create 'payments' once if not done yet
+      if (!payments) {
         const applicationId = SquareConfig.applicationId;
         const locationId = SquareConfig.locationId;
         payments = await Square.payments(applicationId, locationId);
-
         if (!payments) {
-          throw new Error("Square payments initialization failed.");
+          throw new Error('Square payments init failed');
         }
-
-        const needsShipping = await checkNeedsShipping();
-        const couponApplied = false;
-
-        walletPaymentRequest = await initPaymentRequest(
-          payments,
-          needsShipping,
-          couponApplied
-        );
-
-        waitForForm("#payment-form, #payment", function () {
-          initCreditCardPayment(payments, walletPaymentRequest);
-          if (
-            (SquareConfig.applePayEnabled === "yes" ||
-              SquareConfig.googlePayEnabled === "yes") && SquareConfig.context !== 'account'
-          ) {
-            initWalletPayments(
-              payments,
-              walletPaymentRequest,
-              needsShipping,
-              couponApplied
-            );
-          }
-        });
-      } catch (error) {
-        console.error("Error during initialization:", error);
       }
-    } else {
-      console.error("Square Web Payments SDK is not loaded.");
-    }
-  }
 
-  // Wait for the payment form to be available before initializing payments
-  function waitForForm(selector, callback, interval = 100) {
-    const formCheck = setInterval(() => {
-      if (jQuery(selector).length > 0) {
-        clearInterval(formCheck);
-        callback();
-      }
-    }, interval);
-  }
+      const needsShipping = await checkNeedsShipping();
+      const couponApplied = false;
+      // Build or refresh the PaymentRequest object
+      walletPaymentRequest = await initPaymentRequest(payments, needsShipping, couponApplied);
 
-  // Listen for payment method changes and reinitialize Square when 'squaresync_credit' is selected
-  jQuery(document.body).on("wc_payment_method_selected wc_cart_totals_refreshed updated_checkout", function () {
-    const selectedPaymentMethod = jQuery('input[name="payment_method"]:checked').val();
-
-    if (selectedPaymentMethod === "squaresync_credit") {
-      // Reinitialize Square payments when 'squaresync_credit' is selected
-      initializeSquarePayments();
+      // Show/hide card fields
       toggleCardFields();
-    }
-  });
 
-  jQuery(document).ready(function () {
-    jQuery('form.checkout').on('change', 'input[name="payment_method"]', function () {
-      const selectedPaymentMethod = jQuery('input[name="payment_method"]:checked').val();
-      if (selectedPaymentMethod === "squaresync_credit") {
-        initializeSquarePayments();
-        toggleCardFields();
+      // Force-clean the container and re-mount the card
+      forceCleanCardContainer();
+      initCreditCardPayment(payments, walletPaymentRequest);
+
+      // Also forcibly remove leftover wallet buttons, then re-init
+      if (walletPaymentRequest) {
+        forceCleanWalletButtons();
+        initWalletPayments(payments, walletPaymentRequest, needsShipping, couponApplied);
       }
-    });
-  });
 
+      alreadyInitialized = true;
 
-
-
-  if (SquareConfig.context === 'account') {
-    // Ensure initialization runs on page load
-    jQuery(document).ready(function () {
-      initializeSquarePayments();
-    });
+    } catch (err) {
+      console.error('Square init error:', err);
+    }
   }
 
-
-  // Handle the place order button click
-  let paymentInProgress = false;
-  jQuery(document).on("click", "#place_order", function (e) {
-
-    const selectedPaymentMethod = jQuery('input[name="payment_method"]:checked').val();
-
-    if (selectedPaymentMethod === "squaresync_credit") {
-      if (paymentInProgress) return;
-
-      e.preventDefault();
-      paymentInProgress = true;
-
-      jQuery(document.body).trigger("checkout_place_order_squaresync_credit");
+  /**
+   * Remove any leftover .sq-card-wrapper from partial refresh
+   */
+  function forceCleanCardContainer() {
+    const $container = $('#payment #card-container');
+    if ($container.length) {
+      $container.find('.sq-card-wrapper').remove();
     }
+  }
+
+  /**
+   * Remove leftover wallet button elements
+   */
+  function forceCleanWalletButtons() {
+    jQuery("#apple-pay-button").empty();
+    jQuery("#google-pay-button").empty();
+    jQuery("#afterpay-button").empty();
+
+    // Also re-allow initWalletPayments() if you use a guard inside it
+    // e.g. `walletPaymentsInitialized = false;`
+    window.walletPaymentsInitialized = false;
+    walletPaymentsInitialized = false;
+  }
+
+  /**
+   * Intercept place_order if squaresync_credit is chosen, so we can tokenize.
+   */
+  $(document).on('click', '#place_order', function (e) {
+    const method = $('#payment input[name="payment_method"]:checked').val();
+    if (method !== 'squaresync_credit' || paymentInProgress) return;
+
+    e.preventDefault();
+    paymentInProgress = true;
+    $(document.body).trigger('checkout_place_order_squaresync_credit');
   });
 
-  // Process the credit card payment when the custom event is triggered
-  jQuery(document.body).on("checkout_place_order_squaresync_credit", async function () {
-    console.log('process')
-    const success = await processCreditCardPayment(payments, paymentRequest);
-
+  /**
+   * Actually tokenize the card, store nonce, then re-submit.
+   */
+  $(document.body).on('checkout_place_order_squaresync_credit', async function () {
+    const success = await processCreditCardPayment(payments, walletPaymentRequest);
+    paymentInProgress = false;
     if (success) {
-      paymentInProgress = false;
       if (SquareConfig.context === 'account') {
-        jQuery("#add_payment_method").trigger("submit");
+        $('#add_payment_method').trigger('submit');
       } else {
-        jQuery("form.checkout").trigger("submit");
+        $('form.checkout').trigger('submit');
       }
     } else {
-      paymentInProgress = false;
       clearStoredTokens();
     }
   });
 
-  // Clear stored tokens on payment error
-  jQuery(document.body).on("checkout_error", function () {
-    console.error("Payment error occurred.");
-    clearStoredTokens(); // Clear stored tokens on payment failure
+  /**
+   * Show/hide the new card fields vs. saved tokens
+   */
+  function toggleCardFields() {
+    const token = $('#payment input[name="wc-squaresync_credit-payment-token"]:checked').val();
+    if (token && token !== 'new') {
+      $('#payment-form').hide();
+      $('.woocommerce-SavedPaymentMethods-saveNew').hide();
+    } else {
+      $('#payment-form').show();
+      $('.woocommerce-SavedPaymentMethods-saveNew').show();
+    }
+  }
+
+  // Debounced triggers from WooCommerce
+  $(document.body).on('updated_checkout', scheduleSquareInit);
+  // $(document.body).on('change', '#payment input[name="payment_method"]', scheduleSquareInit);
+
+
+  // If user picks "Use a new card," re-check
+  $(document).on('change', '#payment input[name="wc-squaresync_credit-payment-token"]', function () {
+    toggleCardFields();
+    const method = $('#payment input[name="payment_method"]:checked').val();
+    if ($(this).val() === 'new' && method === 'squaresync_credit') {
+      forceCleanCardContainer()
+      forceCleanWalletButtons()
+      scheduleSquareInit();
+    }
   });
+
+  // On account page "Add Payment Method", do an init once
+  $(document).ready(function () {
+    if (SquareConfig.context === 'account') {
+      $(document.body).trigger('wc_payment_method_selected');
+    }
+  });
+
+  // On checkout_error, clear tokens
+  $(document.body).on('checkout_error', function () {
+    clearStoredTokens();
+  });
+
 })(jQuery);
-
-
-// Function to toggle card fields visibility based on selected payment token
-function toggleCardFields() {
-  const savedPaymentToken = jQuery('input[name="wc-squaresync_credit-payment-token"]:checked').val();
-  if (savedPaymentToken && savedPaymentToken !== 'new') {
-    // Saved payment method selected, hide all card fields
-    jQuery('#payment-form').hide();
-    jQuery('.woocommerce-SavedPaymentMethods-saveNew').hide();
-  } else {
-    // New payment method selected, show all card fields
-    jQuery('#payment-form').show();
-    jQuery('.woocommerce-SavedPaymentMethods-saveNew').show();
-  }
-}
-
-jQuery(document.body).on('change', 'input[name="wc-squaresync_credit-payment-token"]', function () {
-  toggleCardFields(); // Add this line
-  if (card) {
-    card.recalculateSize()
-  }
-});
-

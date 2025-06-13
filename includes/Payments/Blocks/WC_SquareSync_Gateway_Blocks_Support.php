@@ -112,6 +112,7 @@ final class WC_SquareSync_Gateway_Blocks_Support extends AbstractPaymentMethodTy
         'locationId' => $locationId,
         'enable_google_pay' => $this->gateway->get_option('enable_google_pay'),
         'enable_apple_pay' => $this->gateway->get_option('enable_apple_pay'),
+        'enable_after_pay' => $this->gateway->get_option('enable_after_pay'),
         'general_error'            => __('An error occurred, please try again or try an alternate form of payment.', 'woocommerce-square'),
         'ajax_url'                 => \WC_AJAX::get_endpoint('%%endpoint%%'),
         'process_checkout_nonce'   => wp_create_nonce('woocommerce-process_checkout'),
