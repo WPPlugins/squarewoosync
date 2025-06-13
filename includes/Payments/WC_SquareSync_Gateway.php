@@ -59,8 +59,8 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
     $this->location_id = $settings['location'] ?? '';
 
     $this->square_application_id = isset($settings['environment']) && $settings['environment'] == 'sandbox'
-      ? $this->get_option('square_application_id_sandbox')
-      : $this->get_option('square_application_id_live');
+      ? 'sandbox-sq0idb-LMyDEf_itd9_DZukD9RGCQ'
+      : 'sq0idp-HD7Og08_uCPjxkaEgoG40Q';
     $this->square_op_mode = $settings['environment'] ?? 'live';
 
     $total_label_suffix       = apply_filters('woocommerce_square_payment_request_total_label_suffix', __('via WooCommerce', 'woocommerce-square'));
@@ -349,26 +349,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
         'options'     => ['sandbox' => 'Sandbox', 'live' => 'Live'],
       ],
 
-      'square_api_settings_sandbox' => [
-        'title' => '<legend><h2>Sandbox Settings</h2></legend>',
-        'type'  => 'title',
-      ],
-      'square_application_id_sandbox' => [
-        'title' => 'Square Sandbox Application ID',
-        'type' => 'text',
-        'description' => 'Enter your Square Sandbox Application ID.',
-        'default' => '',
-      ],
-      'square_api_settings_production' => [
-        'title' => '<legend><h2>Production Settings</h2></legend>',
-        'type'  => 'title',
-      ],
-      'square_application_id_live' => [
-        'title' => 'Square Production Application ID',
-        'type' => 'text',
-        'description' => 'Enter your Square Production Application ID.',
-        'default' => '',
-      ],
+      
 
       // Digital Wallets Section
       'digital_wallets' => [

@@ -80,10 +80,10 @@ final class WC_SquareSync_Gateway_Blocks_Support extends AbstractPaymentMethodTy
     if ($this->gateway) {
       // Retrieve general settings related to the Square gateway
       $applicationId = isset($settings['environment']) && $settings['environment'] == 'sandbox'
-        ? $this->gateway->get_option('square_application_id_sandbox')
-        : $this->gateway->get_option('square_application_id_live');
+        ? 'sandbox-sq0idb-LMyDEf_itd9_DZukD9RGCQ'
+        : 'sq0idp-HD7Og08_uCPjxkaEgoG40Q';
 
-      // Additional location settings
+      // Additional location sgitettings
       $settings = get_option('square-woo-sync_settings', []);
       $locationId = isset($settings['location']) ? $settings['location'] : '';
 

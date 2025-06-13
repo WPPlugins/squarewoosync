@@ -1,372 +1,611 @@
 <?php
 
+/**
+ * SquareHelper
+ *
+ * Handles every direct request to the Square API for SquareWooSync Pro.
+ * --------------------------------------------------------------------------
+ *  • **Token precedence**
+ *      1. AES-256-GCM token stored by {@see Pixeldev\SquareWooSync\Security\SquareTokenManager}.
+ *      2. Legacy AES-256-CBC token saved in the plugin settings (for older installs).
+ *
+ *  • **Reliability**
+ *      – Exponential back-off with jitter (429 / 500 / 503).  
+ *      – FIFO queue with 200 ms spacing to evade rate limits.
+ *
+ *  • **Feature surface**
+ *      – Webhook subscription helpers.  
+ *      – Inventory & product synchronisation.  
+ *      – Variation / image upload utilities.
+ *
+ * @package Pixeldev\SquareWooSync\Square
+ */
+
 namespace Pixeldev\SquareWooSync\Square;
 
-if (!defined('ABSPATH')) {
-  exit; // Exit if accessed directly
-}
+use Pixeldev\SquareWooSync\Security\SquareTokenManager;
+use Pixeldev\SquareWooSync\Woo\WooImport;
+
+defined('ABSPATH') || exit;
 
 /**
- * Helper class for handling Square API requests.
+ * Class SquareHelper
  */
 class SquareHelper
 {
+
+  /** @var string|null Decrypted token chosen during instantiation */
   private $access_token;
+
+  /** @var string Legacy static CBC key (kept until all sites migrate) */
   private $encryption_key = 'EE8E1E71AA6E692DB5B7C6E2AEB7D';
+
+  /** @var array<int,array<string,mixed>> Simple FIFO queue */
   private static $request_queue = [];
+
+  /** @var bool Processing flag */
   private static $processing = false;
+
+  /** @var array<string> Mapping of Woo→Square categories created in-flight */
+  private $square_categories = [];
+
+  /* ─────────────────────────────────────────────────────────────────────
+	 *  ── Lifecycle ──
+	 * ─────────────────────────────────────────────────────────────────── */
 
   /**
    * Constructor.
+   * Resolves the correct access token and caches it.
    */
   public function __construct()
   {
-    $this->access_token = $this->get_access_token();
+    $this->access_token = $this->resolve_access_token();
   }
 
   /**
-   * Makes a request to the Square API with exponential backoff.
-   * 
-   * @param string $endpoint The API endpoint.
-   * @param string $method   The request method.
-   * @param mixed  $body     The request body.
-   * @param string $op_token Optional token for the request.
-   * 
-   * @return array The response from the API.
+   * Choose the best available access token.
+   *
+   * Order: new OAuth token → legacy encrypted token → null.
+   *
+   * @return string|null Plain token or null when none exists.
    */
-  public function square_api_request($endpoint, $method = 'GET', $body = null, $op_token = null, $use_backoff = true)
+  private function resolve_access_token(): ?string
   {
-    $settings = get_option('square-woo-sync_settings', []);
-    $token = $op_token ?? $this->access_token;
-    $url = isset($settings['environment']) && $settings['environment'] === 'sandbox' ? 'https://connect.squareupsandbox.com/v2' . $endpoint : 'https://connect.squareup.com/v2' . $endpoint;
+    // 1. Preferred AES-GCM token.
+    $oauth_token = SquareTokenManager::get();
+    if ($oauth_token) {
+      return $oauth_token;
+    }
 
+    // 2. Fallback to legacy AES-CBC token (settings option).
+    $settings         = get_option('square-woo-sync_settings', []);
+    $legacy_encrypted = $settings['access_token'] ?? null;
+
+    return $legacy_encrypted
+      ? $this->decrypt_access_token($legacy_encrypted)
+      : null;
+  }
+
+  /* ─────────────────────────────────────────────────────────────────────
+	 *  ── Core Request Logic ──
+	 * ─────────────────────────────────────────────────────────────────── */
+
+  /**
+   * Perform a Square API call with automatic retries.
+   *
+   * @param string      $endpoint     Endpoint beginning with `/`.
+   * @param string      $method       HTTP verb (`GET`, `POST`, …).
+   * @param array|null  $body         Payload (will be json-encoded).
+   * @param string|null $op_token     Override bearer token for one request.
+   * @param bool        $use_backoff  Retry on 429/500/503?
+   *
+   * @return array{success:bool, data?:mixed, error?:string}
+   */
+  public function square_api_request(
+    string $endpoint,
+    string $method      = 'GET',
+    $body               = null,
+    ?string $op_token   = null,
+    bool $use_backoff   = true
+  ): array {
+
+    $settings  = get_option('square-woo-sync_settings', []);
+    $token     = $op_token ?? $this->access_token;
+
+    $base_url  = (isset($settings['environment']) && 'sandbox' === $settings['environment'])
+      ? 'https://connect.squareupsandbox.com/v2'
+      : 'https://connect.squareup.com/v2';
+
+    $url  = $base_url . $endpoint;
     $args = [
-      'method'    => $method,
-      'headers'   => [
+      'method'      => $method,
+      'headers'     => [
         'Authorization' => 'Bearer ' . esc_attr($token),
         'Content-Type'  => 'application/json',
         'Accept'        => 'application/json',
       ],
-      'body'      => $body ? wp_json_encode($body) : '',
+      'body'        => $body ? wp_json_encode($body) : '',
       'data_format' => 'body',
     ];
 
-    $backoffFactor = 2; // Backoff factor to exponentially increase wait time
-    $retryInterval = 1; // Initial retry interval in seconds
-    $statusCodesToRetry = [429, 500, 503]; // Status codes to retry on
-    $maxRetryWaitTime = 60; // Maximum retry wait time in seconds
-    $maxRetries = 5; // Maximum number of retries
-    $retryCount = 0;
+    // Exponential back-off variables.
+    $backoff_factor       = 2;
+    $retry_interval       = 1;          // seconds
+    $status_codes_retry   = [429, 500, 503];
+    $max_retry_wait_time  = 60;         // seconds
+    $max_retries          = 5;
+    $retry_count          = 0;
 
     do {
       $response = wp_remote_request(esc_url_raw($url), $args);
-      $code = wp_remote_retrieve_response_code($response);
+      $code     = wp_remote_retrieve_response_code($response);
 
-      // Check if the response status code is one of the retryable codes
-      if (in_array($code, $statusCodesToRetry) && $use_backoff) {
-        // Calculate exponential backoff delay with jitter
-        $waitTime = min(pow($backoffFactor, $retryCount) * $retryInterval, $maxRetryWaitTime);
-        $jitter = rand(0, 1000) / 1000; // Random jitter between 0 and 1 second
-        $delay = $waitTime + $jitter;
-
-        // Ensure that the delay doesn't exceed the maximum allowed wait time
-        if ($delay > $maxRetryWaitTime) {
-          $delay = $maxRetryWaitTime;
-        }
-
-        sleep($delay); // Wait before retrying
-        $retryCount++;
+      if (in_array($code, $status_codes_retry, true) && $use_backoff) {
+        $wait   = min(pow($backoff_factor, $retry_count) * $retry_interval, $max_retry_wait_time);
+        $jitter = rand(0, 1000) / 1000;
+        sleep($wait + $jitter);
+        $retry_count++;
       } else {
-        break; // If successful or non-retryable error, exit the loop
+        break;
       }
-    } while ($retryCount <= $maxRetries);
+    } while ($retry_count <= $max_retries);
 
-    $body = wp_remote_retrieve_body($response);
-
- 
+    $body_raw = wp_remote_retrieve_body($response);
 
     if (is_wp_error($response)) {
-      error_log(esc_html__('WP_Error: ', 'square-woo-sync') . $response->get_error_message());
+      error_log('[Square] WP_Error: ' . $response->get_error_message());
       return ['success' => false, 'error' => $response->get_error_message()];
     }
 
     if ($code >= 200 && $code < 300) {
-      return ['success' => true, 'data' => json_decode($body, true)];
-    } else {
-      // Handle Error Response
-      $error_message = sprintf(esc_html__('Square API request failed. Status Code: %s. Response: %s', 'square-woo-sync'), $code, $body);
-
-      // Attempt to decode the body as JSON and extract the detailed error message.
-      $decoded_body = json_decode($body, true);
-
-      if (isset($decoded_body['errors'][0]['detail'])) {
-        $error_message = $decoded_body['errors'][0]['detail'];
-      }
-
-      // Log the error
-      error_log($error_message);
-
-      // Return the extracted error message.
-      return ['success' => false, 'error' => $error_message];
+      return ['success' => true, 'data' => json_decode($body_raw, true)];
     }
+
+    // Non-2xx response → extract detail if present.
+    $error_message = sprintf(
+      'Square API request failed. Status: %s. Response: %s',
+      $code,
+      $body_raw
+    );
+    $decoded = json_decode($body_raw, true);
+    if (isset($decoded['errors'][0]['detail'])) {
+      $error_message = $decoded['errors'][0]['detail'];
+    }
+
+    return ['success' => false, 'error' => $error_message];
   }
 
+  /* ─────────────────────────────────────────────────────────────────────
+	 *  ── Request Queue ──
+	 * ─────────────────────────────────────────────────────────────────── */
 
   /**
-   * Adds a request to the queue.
-   * 
-   * @param string $endpoint The API endpoint.
-   * @param string $method   The request method.
-   * @param mixed  $body     The request body.
-   * @param string $op_token Optional token for the request.
-   * @param callable $callback A callback function to handle the response.
+   * Push a request into the queue.
+   *
+   * @param string         $endpoint Endpoint.
+   * @param string         $method   HTTP verb.
+   * @param array|null     $body     Payload.
+   * @param string|null    $op_token Override token.
+   * @param callable|null  $callback Callback that receives the response.
+   *
+   * @return void
    */
-  public static function queue_request($endpoint, $method = 'GET', $body = null, $op_token = null, callable $callback = null)
-  {
-    self::$request_queue[] = [
-      'endpoint' => $endpoint,
-      'method' => $method,
-      'body' => $body,
-      'op_token' => $op_token,
-      'callback' => $callback
-    ];
-
+  public static function queue_request(
+    string $endpoint,
+    string $method       = 'GET',
+    $body                = null,
+    ?string $op_token    = null,
+    ?callable $callback  = null
+  ): void {
+    self::$request_queue[] = compact('endpoint', 'method', 'body', 'op_token', 'callback');
     self::process_queue();
   }
 
   /**
-   * Processes the queued requests.
+   * Drain the FIFO queue with 200 ms spacing.
+   *
+   * @return void
    */
-  private static function process_queue()
+  private static function process_queue(): void
   {
     if (self::$processing) {
       return;
     }
-
     self::$processing = true;
 
-    while (!empty(self::$request_queue)) {
-      $request = array_shift(self::$request_queue);
+    while (! empty(self::$request_queue)) {
+      $req           = array_shift(self::$request_queue);
       $square_helper = new self();
+
       $response = $square_helper->square_api_request(
-        $request['endpoint'],
-        $request['method'],
-        $request['body'],
-        $request['op_token']
+        $req['endpoint'],
+        $req['method'],
+        $req['body'],
+        $req['op_token']
       );
 
-      if (is_callable($request['callback'])) {
-        call_user_func($request['callback'], $response);
+      if (is_callable($req['callback'])) {
+        call_user_func($req['callback'], $response);
       }
-
-      // Optional delay to avoid rate limiting (e.g., 200 ms delay)
-      usleep(200000); // 200,000 microseconds = 200 milliseconds
+      usleep(200_000); // 200 ms.
     }
 
     self::$processing = false;
   }
 
+  /* ─────────────────────────────────────────────────────────────────────
+	 *  ── Webhooks & Token Tests ──
+	 * ─────────────────────────────────────────────────────────────────── */
 
   /**
-   * Validates the Access Token.
+   * Get all webhook subscriptions (enabled + disabled).
    *
-   * @param string|null $op_token Optional token to validate.
-   * @return bool True if the token is valid, false otherwise.
+   * @return array<string,mixed>
+   * @throws \Exception On API failure.
    */
-  public function is_token_valid($op_token = null)
+  public function get_webhook_subscriptions(): array
   {
-    if (isset($op_token)) {
-      $response = $this->square_api_request('/locations', 'GET', null, $op_token);
-      return $response['success'] && $response['data'] !== null;
+    $token = $this->get_access_token();
+
+    if (isset($token)) {
+      $response = $this->square_api_request('/webhooks/subscriptions?include_disabled=true', 'GET', null, $token);
+
+      if (isset($response['errors'])) {
+        throw new \Exception('Failed to retrieve webhook subscriptions: ' . json_encode($response['errors']));
+      }
+
+      return $response['data']['subscriptions'] ?? [];
     }
-    $response = $this->square_api_request('/locations');
-    return $response['success'] && $response['data'] !== null;
+
+    return [];
   }
 
   /**
-   * Encrypts the access token.
+   * Enable or disable a specific webhook subscription.
    *
-   * @param string $token The access token to encrypt.
-   * @return string|false The encrypted token, or false on failure.
+   * @param string $subscription_id UUID.
+   * @param bool   $enabled         Desired state.
+   *
+   * @return array<string,mixed>
+   * @throws \Exception On API failure.
    */
-  public function encrypt_access_token($token)
+  public function update_webhook_subscription_status(string $subscription_id, bool $enabled): array
   {
-    $iv = openssl_random_pseudo_bytes(openssl_cipher_iv_length('aes-256-cbc'));
+
+    $token = $this->get_access_token();
+
+    if (isset($token)) {
+
+      $body     = ['subscription' => ['enabled' => $enabled]];
+      $response = $this->square_api_request("/webhooks/subscriptions/{$subscription_id}", 'PUT', $body, $token);
+
+      if (isset($response['errors'])) {
+        throw new \Exception('Failed to update webhook subscription: ' . json_encode($response['errors']));
+      }
+
+      return $response;
+    }
+
+    return  [];
+  }
+
+  /**
+   * Quick validation – can the token list locations?
+   *
+   * @param string|null $op_token Token to test instead of default.
+   * @return bool True when request succeeds.
+   */
+  public function is_token_valid(?string $op_token = null): bool
+  {
+    $response = $this->square_api_request('/locations', 'GET', null, $op_token);
+    return $response['success'] && ! empty($response['data']);
+  }
+
+  /**
+   * Resolve *whichever* Square token exists (OAuth → legacy) and
+   * make sure it actually works by pinging `/locations`.
+   *
+   * @return string|\WP_Error  The valid token string **or** a WP_Error.
+   */
+  public function get_token_and_validate()
+  {
+    // 2. Ask for the token it chose.
+    $token  = $this->get_active_token();
+
+    if (empty($token)) {
+      return new \WP_Error(401, 'Square access token not set.');
+    }
+
+    // 3. Quick sanity-check (lists locations); pass the token explicitly
+    //    so any future internal changes don’t affect this call.
+    if (!$this->is_token_valid($token)) {
+      return new \WP_Error(401, 'Invalid or expired Square access token.');
+    }
+
+    return $token;
+  }
+
+
+  /* ─────────────────────────────────────────────────────────────────────
+	 *  ── Legacy AES-CBC Encryption (for backward compatibility) ──
+	 * ─────────────────────────────────────────────────────────────────── */
+
+  /**
+   * Encrypt a token using AES-256-CBC (legacy path).
+   *
+   * @param string $token Plain text token.
+   * @return string|false `hex(cipher)::hex(iv)` or false on failure.
+   */
+  public function encrypt_access_token(string $token)
+  {
+    $iv        = openssl_random_pseudo_bytes(openssl_cipher_iv_length('aes-256-cbc'));
     $encrypted = openssl_encrypt($token, 'aes-256-cbc', $this->encryption_key, 0, $iv);
-    if ($encrypted === false) {
-      error_log(esc_html__('Encryption failed.', 'square-woo-sync'));
+
+    if (false === $encrypted) {
+      error_log('[Square] Encryption failed.');
       return false;
     }
-
-    // Convert the binary $iv and $encrypted data to hexadecimal representation
-    $hexIv = bin2hex($iv);
-    $hexEncrypted = bin2hex($encrypted);
-
-    // Concatenate the hex encoded $iv and $encrypted data, separated by '::'
-    return $hexEncrypted . '::' . $hexIv;
+    return bin2hex($encrypted) . '::' . bin2hex($iv);
   }
 
   /**
-   * Decrypts the access token.
+   * Decrypt a legacy AES-CBC token.
    *
-   * @param string $encrypted_token The encrypted access token.
-   * @return string|false The decrypted token, or false on failure.
+   * @param string $encrypted_token `hex(cipher)::hex(iv)`.
+   * @return string|false Plain token or false on failure.
    */
-  public function decrypt_access_token($encrypted_token)
+  public function decrypt_access_token(string $encrypted_token)
   {
-    list($hexEncrypted_data, $hexIv) = explode('::', $encrypted_token, 2);
+    [$hex_cipher, $hex_iv] = explode('::', $encrypted_token, 2);
 
-    // Convert hexadecimal back to binary for $iv and $encrypted data
-    $iv = hex2bin($hexIv);
-    $encrypted_data = hex2bin($hexEncrypted_data);
+    $cipher = hex2bin($hex_cipher);
+    $iv     = hex2bin($hex_iv);
 
-    if ($iv === false || $encrypted_data === false) {
-      error_log(esc_html__('Decryption setup failed.', 'square-woo-sync'));
+    if (false === $cipher || false === $iv) {
+      error_log('[Square] Decryption setup failed.');
       return false;
     }
 
-    $decrypted = openssl_decrypt($encrypted_data, 'aes-256-cbc', $this->encryption_key, 0, $iv);
-    if ($decrypted === false) {
-      error_log(esc_html__('Decryption failed.', 'square-woo-sync'));
-      return false;
+    $plain = openssl_decrypt($cipher, 'aes-256-cbc', $this->encryption_key, 0, $iv);
+    if (false === $plain) {
+      error_log('[Square] Decryption failed.');
     }
-
-    return $decrypted;
+    return $plain;
   }
 
-
   /**
-   * Retrieves the access token from settings and decrypts it.
+   * Retrieve the legacy token from plugin settings.
+   * **Deprecated** – use {@see SquareTokenManager} for modern storage.
    *
-   * @return string|null The access token, or null if not found.
+   * @return string|null Plain token or null when absent.
    */
-  public function get_access_token()
+  public function get_access_token(): ?string
   {
     $settings = get_option('square-woo-sync_settings', []);
-    $token = $settings['access_token'] ?? null;
+    $token    = $settings['access_token'] ?? null;
     return $token ? $this->decrypt_access_token($token) : null;
   }
 
+  /* ─────────────────────────────────────────────────────────────────────
+	 *  ── Product & Inventory Helpers ──
+	 * ─────────────────────────────────────────────────────────────────── */
 
   /**
-   * Retrieves details of a Square item.
+   * Fetch a single Square catalog object’s details.
    *
-   * @param string $catalog_object_id The ID of the catalog object.
-   * @return array Response array with success status and data or error message.
+   * @param string $catalog_object_id Square catalog ID.
+   * @return array{success:bool, data?:mixed, error?:string}
    */
-  public function get_square_item_details($catalog_object_id)
+  public function get_square_item_details(string $catalog_object_id): array
   {
-    $endpoint = "/catalog/object/" . $catalog_object_id;
-    $response = $this->square_api_request($endpoint);
+    $response = $this->square_api_request("/catalog/object/{$catalog_object_id}");
 
     if ($response['success']) {
       return $response['data'];
-    } else {
-      error_log(esc_html__('Failed to get Square item details: ', 'square-woo-sync') . $response['error']);
-      return ['success' => false, 'error' => $response['error']];
     }
+
+    error_log('[Square] Failed to fetch item: ' . $response['error']);
+    return ['success' => false, 'error' => $response['error']];
   }
 
   /**
-   * Updates a Square product with WooCommerce data.
+   * Update (or create) a product in Square based on Woo data.
    *
-   * @param array $woo_data    Data from WooCommerce product.
-   * @param array $square_data Data from Square product.
-   * @return array Response array with status of inventory and product update.
+   * @param array $woo_data      Normalised WooCommerce product array.
+   * @param array $square_data   Existing Square catalog object to update.
+   * @param array $data_to_import Flags specifying which fields to sync.
+   *
+   * @return array{inventoryUpdateStatus?:mixed, productUpdateStatus:mixed}
    */
-  public function update_square_product($woo_data, $square_data, $data_to_import)
-  {
-    $idempotency_key = uniqid('sq_', true);
+  public function update_square_product(
+    array $woo_data,
+    array $square_data,
+    array $data_to_import
+  ): array {
 
-    // Update product details
-    if (isset($data_to_import['title']) && $data_to_import['title'] === true && !$woo_data['variation_id']) {
-      if (isset($square_data['type']) && $square_data['type'] === 'ITEM') {
+    $idempotency_key = uniqid('sq_', true);
+    $wooExporter     = new WooImport();
+
+    /* ---- text / description ---- */
+    if (($data_to_import['title'] ?? false)) {
+      if (($square_data['type'] ?? '') === 'ITEM') {
         $square_data['item_data']['name'] = $woo_data['name'];
       } else {
         $square_data['item_variation_data']['name'] = $woo_data['name'];
       }
     }
-    if (isset($data_to_import['description']) && $data_to_import['description'] === true  && !$woo_data['variation_id']) {
-      if (isset($square_data['type']) && $square_data['type'] === 'ITEM') {
+    if (($data_to_import['description'] ?? false)) {
+      if (($square_data['type'] ?? '') === 'ITEM') {
         $square_data['item_data']['description'] = $woo_data['description'];
       } else {
         $square_data['item_variation_data']['description'] = $woo_data['description'];
       }
     }
 
+    /* ---- stock ---- */
     $inventory_update_status = null;
-    if (isset($data_to_import['stock']) && $data_to_import['stock'] === true) {
-      $inventory = $this->get_inventory($woo_data);
+    if ($data_to_import['stock'] ?? false) {
+      $inventory  = $this->get_inventory($woo_data);
+      $settings   = get_option('square-woo-sync_settings', []);
+      $location   = $settings['location'];
+      $inv_data   = [];
 
-      if (!empty($inventory['success']) && !empty($inventory['data'])) {
-        $updated_inventory_data = $this->updated_inventory_data($inventory['data']['counts'], $woo_data);
-        $inventory_update_status = $this->update_inventory($updated_inventory_data);
+      if (! empty($inventory['data']['counts'])) {
+        $inv_data = $this->updated_inventory_data($inventory['data']['counts'], $woo_data);
+      } elseif (isset($woo_data['variations']) && is_array($woo_data['variations'])) {
+        foreach ($woo_data['variations'] as $variation) {
+          $catalog_id = $variation['variation_id'] ?? $variation['square_id'] ?? null;
+          if (! $catalog_id) {
+            continue;
+          }
+          $inv_data[] = [
+            'catalog_object_id' => $catalog_id,
+            'location_id'       => $location,
+            'quantity'          => $variation['stock'],
+            'state'             => 'IN_STOCK',
+          ];
+        }
+      }
+
+      if ($inv_data) {
+        $inventory_update_status = $this->update_inventory($inv_data);
       }
     }
 
-    // Update variations and inventory
+    /* ---- images ---- */
+    $wc_product = wc_get_product($woo_data['id'] ?? 0);
+    if ($wc_product && ($data_to_import['images'] ?? false) && ($square_data['type'] ?? '') === 'ITEM') {
+      $image_ids = $wooExporter->upload_product_images_to_square($wc_product, $this);
+      if ($image_ids) {
+        $square_data['item_data']['image_ids'] = $image_ids;
+      }
+    }
+
+    /* ---- categories ---- */
+    if ($wc_product && ($data_to_import['categories'] ?? false)) {
+      $terms = get_the_terms($wc_product->get_id(), 'product_cat');
+      if ($terms && ! is_wp_error($terms)) {
+        $cats = [];
+        foreach ($terms as $t) {
+          $cat_id = $wooExporter->get_or_create_square_category($t, $this);
+          if ($cat_id) {
+            $cats[] = ['id' => $cat_id];
+          }
+        }
+        if ($cats) {
+          $square_data['item_data']['categories'] = $cats;
+        }
+      }
+    }
+
+    /* ---- variations + inventory ---- */
     $this->update_variations($square_data, $woo_data, $data_to_import);
 
-
-
-
+    /* ---- final upsert ---- */
     $body = [
       'idempotency_key' => $idempotency_key,
-      'object' => $square_data
+      'object'          => $square_data,
     ];
 
-    $product_update_status = $this->square_api_request("/catalog/object", 'POST', $body);
+    $product_update_status = $this->square_api_request('/catalog/object', 'POST', $body);
 
     return [
       'inventoryUpdateStatus' => $inventory_update_status,
-      'productUpdateStatus' => $product_update_status
+      'productUpdateStatus'   => $product_update_status,
     ];
   }
 
   /**
-   * Updates variations of a variable product in Square.
+   * Update variations within a variable product object.
    *
-   * @param array &$square_variations Variations from Square.
-   * @param array $woo_variations Variations from WooCommerce.
+   * @param array &$square_data Square catalog object (modified in-place).
+   * @param array $woo_data     WooCommerce product normalised array.
+   * @param array $data_to_import Flags specifying which fields to sync.
+   *
+   * @return void
    */
-  private function update_variable_product_variations(&$square_variations, $woo_data, $data_to_import)
+  private function update_variations(
+    array &$square_data,
+    array  $woo_data,
+    array  $data_to_import
+  ): void {
+    if (($square_data['type'] ?? '') === 'ITEM') {
+      // ── grab the inner array *by reference* ──
+      $variations = &$square_data['item_data']['variations'];
+      $this->update_variable_product_variations(
+        $variations,
+        $woo_data,
+        $data_to_import
+      );
+    } else {
+      // single-variation catalog object
+      $this->update_variable_product_variations(
+        $square_data,
+        $woo_data,
+        $data_to_import
+      );
+    }
+  }
+
+  /**
+   * Update each Square variation against the matching Woo variation.
+   *
+   * @param array &$square_variations Array of Square variation objects.
+   * @param array $woo_data           WooCommerce product array.
+   * @param array $data_to_import     Field flags.
+   *
+   * @return void
+   */
+  private function update_variable_product_variations(array &$square_variations, array $woo_data, array $data_to_import): void
   {
 
-    $woo_variations = $woo_data['variations'];
-
-    if (empty($woo_variations)) {
+    $woo_variations = $woo_data['variations'] ?? [];
+    if (! $woo_variations) {
       return;
     }
 
-    // Check if $square_variations is already an array of arrays
-    if (!isset($square_variations[0]) || !is_array($square_variations[0])) {
-      // If not, wrap it in an array
-      $square_variations = array($square_variations);
+    // Guarantee we always iterate over an array of variations.
+    if (! isset($square_variations[0]) || ! is_array($square_variations[0])) {
+      $square_variations = [$square_variations];
     }
 
     foreach ($square_variations as &$variation) {
-      // Update the variation if it exists in the WooCommerce variation map
       if (isset($woo_data['variation_id']) && $variation['id'] === $woo_data['variation_id']) {
         $this->update_simple_product_variation($variation, $this->getVariationById($woo_data, $woo_data['variation_id']), $data_to_import);
-      } else {
-        if ((!isset($woo_data['variation_id']) || !$woo_data['variation_id']) && null !== $this->getVariationByParentId($woo_data, $variation['id'])) {
-          $this->update_simple_product_variation($variation, $this->getVariationByParentId($woo_data, $variation['id']), $data_to_import);
-        }
+        continue;
+      }
+
+      if ($this->getVariationByParentId($woo_data, $variation['id'])) {
+        $this->update_simple_product_variation($variation, $this->getVariationByParentId($woo_data, $variation['id']), $data_to_import);
       }
     }
   }
 
-  public function getVariationById($product, $variation_id)
+  /**
+   * Helper – find Woo variation by its Woo variation ID.
+   *
+   * @param array  $product      Woo product array.
+   * @param string $variation_id Woo variation ID.
+   * @return array|null Matched variation or null.
+   */
+  public function getVariationById(array $product, string $variation_id): ?array
   {
     foreach ($product['variations'] as $variation) {
-      if ($variation['variation_id'] === $variation_id) {
+      if ($variation['square_id'] === $variation_id) {
         return $variation;
       }
     }
     return null;
   }
 
-  public function getVariationByParentId($product, $parent_id)
+  /**
+   * Helper – find Woo variation by its parent Square ID.
+   *
+   * @param array  $product   Woo product array.
+   * @param string $parent_id Square parent ID.
+   * @return array|null Matched variation or null.
+   */
+  public function getVariationByParentId(array $product, string $parent_id): ?array
   {
     foreach ($product['variations'] as $variation) {
       if ($variation['square_id'] === $parent_id) {
@@ -376,138 +615,165 @@ class SquareHelper
     return null;
   }
 
-
   /**
-   * Updates inventory in Square.
+   * Update simple (single) variation fields.
    *
-   * @param array $inventory Inventory data to update.
-   * @return array Response from the Square API.
-   */
-  public function update_inventory($inventory)
-  {
-    $idempotency_key = uniqid('sq_', true);
-    $occurred_at = date('Y-m-d\TH:i:s.') . sprintf("%03d", (microtime(true) - floor(microtime(true))) * 1000) . 'Z';
-
-    $changes = array_map(function ($inv) use ($occurred_at) {
-      return [
-        'physical_count' => [
-          'catalog_object_id' => $inv['catalog_object_id'],
-          'location_id' => $inv['location_id'],
-          'occurred_at' => $occurred_at,
-          'state' => 'IN_STOCK',
-          'quantity' => (string) $inv['quantity']
-        ],
-        'type' => 'PHYSICAL_COUNT'
-      ];
-    }, array_filter($inventory, function ($inv) {
-      return $inv['state'] === 'IN_STOCK';
-    }));
-
-    return $this->square_api_request("/inventory/changes/batch-create", 'POST', [
-      'idempotency_key' => $idempotency_key,
-      'changes' => $changes
-    ]);
-  }
-
-  /**
-   * Updates the variations in the Square product data.
+   * @param array &$square_variation Square variation object (by reference).
+   * @param array $woo_variation     WooCommerce variation data.
+   * @param array $data_to_import    Field flags.
    *
-   * @param array &$square_data Data from Square product.
-   * @param array $woo_data     Data from WooCommerce product.
+   * @return void
    */
-  private function update_variations(&$square_data, $woo_data, $data_to_import)
-  {
-    if (isset($square_data['type']) && $square_data['type'] === 'ITEM') {
-      $this->update_variable_product_variations($square_data['item_data']['variations'], $woo_data, $data_to_import);
-    } else {
-      $this->update_variable_product_variations($square_data, $woo_data, $data_to_import);
+  private function update_simple_product_variation(
+    array &$square_variation,
+    array $woo_variation,
+    array $data_to_import
+  ): void {
+    $wooExporter = new WooImport();
+
+    if ($data_to_import['price'] ?? false) {
+      $square_variation['item_variation_data']['price_money']['amount'] =
+        (int) round((float) $woo_variation['price'] * 100);
     }
-  }
 
-  /**
-   * Updates a single variation of a product in Square.
-   *
-   * @param array &$square_variation Variation data from Square.
-   * @param array $woo_variation     Variation data from WooCommerce.
-   */
-  private function update_simple_product_variation(&$square_variation, $woo_variation, $data_to_import)
-  {
-    if (isset($data_to_import['price']) && $data_to_import['price'] === true) {
-      // Ensure the amount is properly rounded and cast to an integer
-      $square_variation['item_variation_data']['price_money']['amount'] = intval(round(floatval($woo_variation['price']) * 100));
-    }
-    if (isset($data_to_import['sku']) && $data_to_import['sku'] === true) {
+    if ($data_to_import['sku'] ?? false) {
       $square_variation['item_variation_data']['sku'] = $woo_variation['sku'];
     }
-  }
 
-  /**
-   * Retrieves inventory data for WooCommerce product variations.
-   *
-   * @param array $woo_data Data from WooCommerce product.
-   * @return array Response from the Square API.
-   */
-  public function get_inventory($woo_data)
-  {
-    $settings = get_option('square-woo-sync_settings', []);
-    $location_id = $settings['location'];
+    // Image sync – only when explicitly enabled.
+    if ($data_to_import['images'] ?? false) {
+      $variation_obj = (! empty($woo_variation['id'])) ? wc_get_product($woo_variation['id']) : null;
 
-    $endpoint = "/inventory/counts/batch-retrieve";
-    $method = 'POST';
-    $body = [
-      'catalog_object_ids' => [],
-      "location_ids" => [
-        $location_id
-      ]
-    ];
-
-    foreach ($woo_data['variations'] as $variation) {
-      if (isset($woo_data['variation_id']) && $woo_data['variation_id']) {
-        $body['catalog_object_ids'][] = $variation['variation_id'];
-      } else {
-        if (isset($variation['square_id'])) {
-          $body['catalog_object_ids'][] = $variation['square_id'];
+      if ($variation_obj) {
+        $img_id = $variation_obj->get_image_id();
+        if ($img_id) {
+          $sq_img_id = $wooExporter->upload_image_to_square($img_id, $this, false);
+          if ($sq_img_id) {
+            $square_variation['item_variation_data']['image_ids'] = [$sq_img_id];
+          }
         }
       }
     }
-
-    return $this->square_api_request($endpoint, $method, $body);
   }
 
+  /* ─────────────────────────────────────────────────────────────────────
+	 *  ── Inventory Calls ──
+	 * ─────────────────────────────────────────────────────────────────── */
 
   /**
-   * Updates the inventory data based on WooCommerce variations.
+   * Batch-create physical-count changes for inventory.
    *
-   * @param array $inventory Current inventory data.
-   * @param array $woo_data  Data from WooCommerce product.
-   * @return array Modified inventory data.
+   * @param array<int,array<string,mixed>> $inventory Array of counts.
+   * @return array{success:bool,data?:mixed,error?:string}
    */
-  public function updated_inventory_data($inventory, $woo_data)
+  public function update_inventory(array $inventory): array
+  {
+    $idempotency_key = uniqid('sq_', true);
+    $occurred_at     = date('Y-m-d\TH:i:s.') . sprintf('%03d', (microtime(true) - floor(microtime(true))) * 1000) . 'Z';
+
+    $changes = array_map(
+      function ($inv) use ($occurred_at) {
+        return [
+          'physical_count' => [
+            'catalog_object_id' => $inv['catalog_object_id'],
+            'location_id'       => $inv['location_id'],
+            'occurred_at'       => $occurred_at,
+            'state'             => 'IN_STOCK',
+            'quantity'          => (string) $inv['quantity'],
+          ],
+          'type'           => 'PHYSICAL_COUNT',
+        ];
+      },
+      array_filter(
+        $inventory,
+        static fn($inv) => $inv['state'] === 'IN_STOCK'
+      )
+    );
+
+    return $this->square_api_request(
+      '/inventory/changes/batch-create',
+      'POST',
+      [
+        'idempotency_key' => $idempotency_key,
+        'changes'         => $changes,
+      ]
+    );
+  }
+
+  /**
+   * Fetch inventory counts for each Woo variation or product.
+   *
+   * @param array $woo_data Woo product array.
+   * @return array{success:bool,data?:mixed,error?:string}
+   */
+  public function get_inventory(array $woo_data): array
+  {
+    $settings    = get_option('square-woo-sync_settings', []);
+    $location_id = $settings['location'];
+
+    $body = [
+      'catalog_object_ids' => [],
+      'location_ids'       => [$location_id],
+    ];
+
+    if (isset($woo_data['variations']) && is_array($woo_data['variations'])) {
+      foreach ($woo_data['variations'] as $variation) {
+        $body['catalog_object_ids'][] =
+          $variation['variation_id'] ?? $variation['square_id'] ?? null;
+      }
+    } elseif (isset($woo_data['square_id'])) {
+      $body['catalog_object_ids'][] = $woo_data['square_id'];
+    }
+
+    $body['catalog_object_ids'] = array_filter($body['catalog_object_ids']);
+
+    return $this->square_api_request('/inventory/counts/batch-retrieve', 'POST', $body);
+  }
+
+  /**
+   * Map Woo quantities onto an existing Square inventory array.
+   *
+   * @param array $inventory Existing `counts` array from Square.
+   * @param array $woo_data  Woo product array with variations.
+   *
+   * @return array Updated counts array.
+   */
+  public function updated_inventory_data(array $inventory, array $woo_data): array
   {
 
-    if (!isset($woo_data['variations'])) {
+    if (empty($woo_data['variations'])) {
       return $inventory;
     }
-    $settings = get_option('square-woo-sync_settings', []);
+
+    $settings    = get_option('square-woo-sync_settings', []);
     $location_id = $settings['location'];
 
     foreach ($inventory as &$inv) {
-      if ($inv['location_id'] !== $location_id) continue;
+      if ($inv['location_id'] !== $location_id) {
+        continue;
+      }
+
       foreach ($woo_data['variations'] as $variation) {
-        if (isset($variation['variation_id']) && $variation['variation_id'] === $inv['catalog_object_id']) {
+        $match_id = $variation['variation_id'] ?? $variation['square_id'] ?? '';
+        if ($match_id === $inv['catalog_object_id']) {
           $inv['quantity'] = $variation['stock'];
           break;
-        } else {
-
-          if ($variation['square_id'] === $inv['catalog_object_id']) {
-            $inv['quantity'] = $variation['stock'];
-            break;
-          }
         }
       }
     }
     unset($inv);
 
     return $inventory;
+  }
+
+  /**
+   * Return the access-token that was resolved in the constructor
+   * (OAuth first, legacy CBC token as fallback).
+   *
+   * @phpstan-return non-empty-string|null
+   */
+  public function get_active_token(): ?string
+  {
+    return $this->access_token;
   }
 }

@@ -1,5 +1,4 @@
 (function ($) {
-
   let payments = null;
   let walletPaymentRequest = null;
   let paymentInProgress = false;
@@ -8,7 +7,7 @@
 
   // Debounce timer
   let squareInitTimeout = null;
-  const DEBOUNCE_DELAY = 150;
+  const DEBOUNCE_DELAY = 20;
 
   // We remove lastKnownTotal logic & the booleans, allowing each partial refresh to re-init
 
@@ -33,18 +32,15 @@
       return;
     }
 
-    // const existingIframe = $(".sq-card-iframe-container iframe");
-
-    // if (alreadyInitialized && existingIframe.length > 0) {
-    //   return;
-    // }
 
     clearStoredTokens();
 
     if (typeof Square === 'undefined') {
       console.error('Square Web Payments SDK not loaded');
+      console.log('return 2')
       return;
     }
+
 
     try {
       // Create 'payments' once if not done yet
@@ -52,6 +48,7 @@
         const applicationId = SquareConfig.applicationId;
         const locationId = SquareConfig.locationId;
         payments = await Square.payments(applicationId, locationId);
+        console.log(payments)
         if (!payments) {
           throw new Error('Square payments init failed');
         }
@@ -135,6 +132,8 @@
     }
   });
 
+  $( document.body ).on( 'wc_payment_method_selected', scheduleSquareInit );
+
   /**
    * Show/hide the new card fields vs. saved tokens
    */
@@ -151,19 +150,25 @@
 
   // Debounced triggers from WooCommerce
   $(document.body).on('updated_checkout', scheduleSquareInit);
-  // $(document.body).on('change', '#payment input[name="payment_method"]', scheduleSquareInit);
+  $(document.body).on('change', '#payment input[name="payment_method"]', scheduleSquareInit);
 
+  $(document).on('click', '#wc-squaresync_credit-payment-token-new', function (e) {
+    $('#payment-form').show();
+  });
+  $(document).on('click', '.woocommerce-SavedPaymentMethods-token input', function (e) {
+    $('#payment-form').hide();
+  });
 
   // If user picks "Use a new card," re-check
-  $(document).on('change', '#payment input[name="wc-squaresync_credit-payment-token"]', function () {
-    toggleCardFields();
-    const method = $('#payment input[name="payment_method"]:checked').val();
-    if ($(this).val() === 'new' && method === 'squaresync_credit') {
-      forceCleanCardContainer()
-      forceCleanWalletButtons()
-      scheduleSquareInit();
-    }
-  });
+  // $(document).on('change', '#payment input[name="wc-squaresync_credit-payment-token"]', function () {
+  //   toggleCardFields();
+  //   const method = $('#payment input[name="payment_method"]:checked').val();
+  //   if ($(this).val() === 'new' && method === 'squaresync_credit') {
+  //     forceCleanCardContainer()
+  //     forceCleanWalletButtons()
+  //     scheduleSquareInit();
+  //   }
+  // });
 
   // On account page "Add Payment Method", do an init once
   $(document).ready(function () {

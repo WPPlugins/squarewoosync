@@ -5,7 +5,7 @@ Tags: square,product sync,woocommerce square,payments
 Requires at least: 5.4
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 5.2.0
+Stable tag: 6.0.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -25,7 +25,7 @@ SquareSync for WooCommerce makes your WooCommerce Square integration effortless.
 
 ## Free Features:
 
--  **Flexible Payment Methods:** Add Google Pay, Apple Pay, and credit cards.
+-   **Flexible Payment Methods:** Add Google Pay, Apple Pay, Afterpay / Clearpay and credit cards.
 -   **WooCommerce Subscriptions Support:** Process re-occuring payments with WooCommerce Subscriptions
 -   **WooCommerce Block Checkout Support:** Fully compatible with the latest WooCommerce checkout blocks.
 -   **Smart Product Import:** Bring Square products into WooCommerce without manual work.
@@ -41,7 +41,7 @@ SquareSync for WooCommerce makes your WooCommerce Square integration effortless.
 -   **Auto Order import/Export**	Automatically import your Square orders into WooCommerce and vise-versa
 -   **Order status syncing**	Automatically sync your Square order statuses to WooCommerce and vise-versa
 -   **Local Pickup Mapping**	Map your Square local pickup fullfillment method with WooCommerce
--   **Square Modifiers**	Sync your Square product modifiers to WooCommerce products and orders.
+-   **Square Modifiers**	Map your Square product modifiers to WooCommerce orders
 -   **Automated Scheduling:** Set automatic sync intervals—no manual intervention needed.
 -   **Product Matching:** Easily connect existing WooCommerce products with Square items.
 -   **Auto Product Creation:** Add products in WooCommerce and have them instantly created in Square, and vice versa.
@@ -109,6 +109,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 6.0.0 =
+* Switching to Square 0Auth Integration 
+
 = 5.2.0 =
 * Added afterpay / clearpay support
 * legacy checkout reliability improvements

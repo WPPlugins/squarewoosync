@@ -7,7 +7,6 @@
     padding: 10px 25px;
     cursor: pointer;
     background-color: #111111;
-    border-radius: .33rem;
     border-color: #111111;
     border-width: 0;
     color: white;
@@ -16,10 +15,7 @@
     font-style: normal;
     font-weight: 500;
     line-height: inherit;
-    padding-top: 0.6rem;
-    padding-right: 1rem;
-    padding-bottom: 0.6rem;
-    padding-left: 1rem;
+    padding: .78rem 1.1rem;
     text-decoration: none;
 }
 

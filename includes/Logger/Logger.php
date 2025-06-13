@@ -1,4 +1,5 @@
 <?php
+
 namespace Pixeldev\SquareWooSync\Logger;
 
 if (!defined('ABSPATH')) {
@@ -101,7 +102,7 @@ class Logger
         $log_limit = 1000; // Set your desired log limit
 
         // Count the current number of logs
-        $log_count = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM `$table_name`"));
+        $log_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM `$table_name`");
 
         // Calculate how many rows to delete
         $rows_to_delete = (int) ($log_count - $log_limit);

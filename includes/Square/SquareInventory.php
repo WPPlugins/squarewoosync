@@ -20,6 +20,194 @@ class SquareInventory extends SquareHelper
     parent::__construct($this->get_access_token());
   }
 
+  public function retrieve_inventory_in_batches(callable $callback)
+  {
+    try {
+
+      $settings = get_option('square-woo-sync_settings', []);
+      $specific_categories = $settings['specificCategories'] ?? [];
+      // Fetch item options, option values, categories up front if you want,
+      // as you already do. (These calls can remain the same.)
+      $item_options       = $this->fetch_square_item_options();
+      $item_option_values = $this->fetch_square_item_option_values();
+      $categories         = $this->get_all_square_categories();
+
+      $cursor = null;
+
+      do {
+        // -------------------------------------
+        // 1) Prepare the search payload
+        // -------------------------------------
+        $searchBody = [
+          'limit' => 100, // or whatever chunk size you want
+        ];
+
+        // If we have a cursor, include it
+        if (!empty($cursor)) {
+          $searchBody['cursor'] = $cursor;
+        }
+
+        // -------------------------------------
+        // 2) Optional Filters!
+        // -------------------------------------
+        if (!empty($specific_categories)) {
+          $searchBody['category_ids'] = $specific_categories;
+        }
+
+        // -------------------------------------
+        // 3) Call POST /catalog/search-catalog-items
+        // -------------------------------------
+        $response = $this->square_api_request(
+          '/catalog/search-catalog-items',
+          'POST',
+          $searchBody
+        );
+        
+        if (!$response['success']) {
+          error_log('Error searching Square items: ' . $response['error']);
+          break;
+        }
+
+        // The data returned from search-catalog-items looks like:
+        // {
+        //   "items": [...],
+        //   "cursor": "abc123..."
+        // }
+        $data = $response['data'] ?? [];
+
+        // -------------------------------------
+        // 4) Convert raw objects to a minimal “filtered item data” array
+        // -------------------------------------
+        $chunk = [];
+        if (!empty($data['items'])) {
+          foreach ($data['items'] as $item) {
+            $chunk[] = $this->filter_item_data($item);
+          }
+        }
+
+        // If no items, we’re done
+        if (empty($chunk)) {
+          // As you did before...
+          $settings = get_option('square-woo-sync_settings', []);
+          if (!isset($settings['inventory'])) {
+            $settings['inventory'] = [];
+          }
+          $settings['inventory']['isFetching'] = 1;
+          update_option('square-woo-sync_settings', $settings);
+          break;
+        }
+
+        // -------------------------------------
+        // 5) Gather Variation & Image IDs
+        // -------------------------------------
+        $variation_ids = [];
+        $image_ids     = [];
+        foreach ($chunk as $p) {
+          if (!empty($p['item_data']['variations'])) {
+            foreach ($p['item_data']['variations'] as $v) {
+              if (!empty($v['id'])) {
+                $variation_ids[] = $v['id'];
+              }
+            }
+          }
+          if (!empty($p['item_data']['image_ids'])) {
+            $image_ids = array_merge($image_ids, $p['item_data']['image_ids']);
+          }
+        }
+        $variation_ids = array_filter(array_unique($variation_ids));
+        $image_ids     = array_filter(array_unique($image_ids));
+
+        // -------------------------------------
+        // 6) Fetch Sub-Data for Inventory + Images
+        // -------------------------------------
+        $inventory_counts = $this->fetch_inventory_counts($variation_ids);
+        $image_urls       = $this->fetch_square_image_urls($image_ids);
+
+        // -------------------------------------
+        // 7) Enhance each product in this chunk
+        // -------------------------------------
+        foreach ($chunk as &$prod) {
+          // 7a) Attach Category names
+          if (!empty($prod['item_data']['categories'])) {
+            foreach ($prod['item_data']['categories'] as &$cat) {
+              foreach ($categories as $category) {
+                if (!empty($cat['id']) && $cat['id'] === $category['id']) {
+                  $cat['name']      = $category['name'];
+                  $cat['parent_id'] = $category['parent_id'];
+                }
+              }
+            }
+            unset($cat);
+          }
+
+          // 7b) Product-level Inventory (if you want)
+          $prod['inventory_count'] = $inventory_counts[$prod['id']] ?? 'Not Available';
+
+          // 7c) Variation Inventory + Option Values
+          if (!empty($prod['item_data']['variations'])) {
+            foreach ($prod['item_data']['variations'] as &$variation) {
+              $varId = $variation['id'] ?? null;
+              if ($varId && isset($inventory_counts[$varId])) {
+                $variation['inventory_count'] = $inventory_counts[$varId];
+              } else {
+                $variation['inventory_count'] = 'Not Available';
+              }
+
+              // Merge in “option_name” and “option_value”
+              if (!empty($variation['item_variation_data']['item_option_values'])) {
+                foreach ($variation['item_variation_data']['item_option_values'] as &$option) {
+                  $oid  = $option['item_option_id'] ?? null;
+                  $ovid = $option['item_option_value_id'] ?? null;
+
+                  if ($oid && isset($item_options[$oid])) {
+                    $option['option_name'] = $item_options[$oid];
+                  }
+                  if ($oid && $ovid && isset($item_option_values[$oid][$ovid])) {
+                    $option['option_value'] = $item_option_values[$oid][$ovid];
+                  }
+                }
+                unset($option);
+              }
+            }
+            unset($variation);
+          }
+
+          // 7d) Map image IDs to actual URLs
+          if (!empty($prod['item_data']['image_ids'])) {
+            $prod['item_data']['images'] = [];
+            foreach ($prod['item_data']['image_ids'] as $imgId) {
+              if (isset($image_urls[$imgId])) {
+                $prod['item_data']['images'][$imgId] = $image_urls[$imgId];
+              }
+            }
+          }
+        }
+        unset($prod);
+
+        // -------------------------------------
+        // 8) Hand this chunk to the callback
+        // -------------------------------------
+        call_user_func($callback, $chunk);
+
+        // -------------------------------------
+        // 9) Cleanup memory and move to next page
+        // -------------------------------------
+        unset($chunk, $variation_ids, $image_ids, $inventory_counts, $image_urls);
+
+        $cursor = $data['cursor'] ?? null;
+      } while (!empty($cursor));
+    } catch (\Exception $e) {
+      error_log('Error in retrieve_inventory_in_batches: ' . $e->getMessage());
+      $settings = get_option('square-woo-sync_settings', []);
+      if (!isset($settings['inventory'])) {
+        $settings['inventory'] = [];
+      }
+      $settings['inventory']['isFetching'] = 0;
+      update_option('square-woo-sync_settings', $settings);
+    }
+  }
+
+
   /**
    * Retrieves inventory from Square.
    *
@@ -260,6 +448,9 @@ class SquareInventory extends SquareHelper
    */
   public function filter_item_data($item)
   {
+
+
+
     $filtered_item = [
       'id' => $item['id'] ?? null,
       'present_at_location_ids' => $item['present_at_location_ids'] ?? [],
@@ -268,6 +459,7 @@ class SquareInventory extends SquareHelper
         'name' => $item['item_data']['name'] ?? null,
         'description' => $item['item_data']['description'] ?? $item['item_data']['description_plaintext'] ?? null,
         'image_ids' => $item['item_data']['image_ids'] ?? [],
+        'modifier_list_info' => $item['item_data']['modifier_list_info'] ?? [],
         'variations' => []
       ],
       'version' => $item['version'],
@@ -275,15 +467,27 @@ class SquareInventory extends SquareHelper
       'is_archived' => isset($item['item_data']['is_archived']) ? $item['item_data']['is_archived'] : false
     ];
 
+    $settings = get_option('square-woo-sync_settings', []);
+    if (isset($settings['importCategoryType']) && $settings['importCategoryType'] === 'reporting') {
+      $filtered_item['item_data']['categories'] = isset($item['item_data']['reporting_category'])
+        ? [$item['item_data']['reporting_category']]
+        : null;
+    }
+
     foreach ($item['item_data']['variations'] as $variation) {
+
       $filtered_item['item_data']['variations'][] = [
         'id' => $variation['id'] ?? null,
         'item_variation_data' => [
           'item_id' => $variation['item_variation_data']['item_id'] ?? null,
           'name' => $variation['item_variation_data']['name'] ?? null,
           'sku' => $variation['item_variation_data']['sku'] ?? null,
+          'weight' => $variation['item_variation_data']['weight'] ?? null,
           'price_money' => $variation['item_variation_data']['price_money'] ?? null,
-          'item_option_values' => $variation['item_variation_data']['item_option_values'] ?? null
+          'item_option_values' => $variation['item_variation_data']['item_option_values'] ?? null,
+          'track_inventory' => $variation['item_variation_data']['track_inventory'] ?? true,
+          'image_ids' => $variation['item_variation_data']['image_ids'] ?? [],
+          'location_overrides' => $variation['item_variation_data']['location_overrides'] ?? []
         ],
         'version' => $variation['version'],
         'visibility' => ($item['item_data']['visibility'] ?? '') !== 'PRIVATE',
@@ -389,32 +593,42 @@ class SquareInventory extends SquareHelper
   }
 
   /**
-   * Retrieves all categories from Square.
+   * Retrieves all categories from Square with cursor-based pagination.
    *
    * @return array Array of categories or error message.
    */
   public function get_all_square_categories()
   {
     try {
-      $response = $this->square_api_request('/catalog/list?types=CATEGORY');
-      if ($response['success']) {
-        $categories = [];
-        if (isset($response['data']) && isset($response['data']['objects'])) {
-          foreach ($response['data']['objects'] as $object) {
-            if ($object['type'] === 'CATEGORY') {
-              $categories[] = array(
-                'id' => $object['id'],
-                'name' => $object['category_data']['name'],
-                'parent_id' => $object['category_data']['root_category'] ?? false,
-              );
+      $cursor = null;
+      $categories = [];
+
+      do {
+        // Append cursor if it exists
+        $endpoint = '/catalog/list?types=CATEGORY' . ($cursor ? '&cursor=' . $cursor : '');
+        $response = $this->square_api_request($endpoint);
+
+        if ($response['success']) {
+          if (isset($response['data']) && isset($response['data']['objects'])) {
+            foreach ($response['data']['objects'] as $object) {
+              if ($object['type'] === 'CATEGORY') {
+                $categories[] = [
+                  'id' => $object['id'],
+                  'name' => $object['category_data']['name'],
+                  'parent_id' => $object['category_data']['root_category'] ?? false,
+                ];
+              }
             }
           }
+          // Get the cursor for the next page
+          $cursor = $response['data']['cursor'] ?? null;
+        } else {
+          error_log('Error fetching Square categories: ' . $response['error']);
+          return ['error' => 'Error fetching Square categories: ' . $response['error']];
         }
-        return $categories;
-      } else {
-        error_log('Error fetching Square categories: ' . $response['error']);
-        return ['error' => 'Error fetching Square categories: ' . $response['error']];
-      }
+      } while ($cursor);
+
+      return $categories;
     } catch (\Exception $e) {
       error_log('Error in SquareInventory::get_all_square_categories: ' . $e->getMessage());
       return ['error' => 'Failed to retrieve categories from Square.'];

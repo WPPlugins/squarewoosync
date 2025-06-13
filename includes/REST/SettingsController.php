@@ -62,6 +62,8 @@ class SettingsController extends RESTController
         'permission_callback' => [$this, 'check_permission']
       ]
     ]);
+
+
     register_rest_route(
       $this->namespace,
       '/' . $this->base,
@@ -107,17 +109,6 @@ class SettingsController extends RESTController
         [
           'methods'             => WP_REST_Server::READABLE,
           'callback'            => [$this, 'get_cron'],
-          'permission_callback' => [$this, 'check_permission'],
-        ]
-      ]
-    );
-    register_rest_route(
-      $this->namespace,
-      '/' . $this->base . '/export-to-square',
-      [
-        [
-          'methods'             => WP_REST_Server::READABLE,
-          'callback'            => [$this, 'export_to_square'],
           'permission_callback' => [$this, 'check_permission'],
         ]
       ]
@@ -173,6 +164,50 @@ class SettingsController extends RESTController
         ],
       ]
     );
+
+    register_rest_route(
+      $this->namespace,
+      '/' . $this->base . '/orderable-locations',
+      [
+        [
+          'methods'             => WP_REST_Server::READABLE,
+          'callback'            => [$this, 'get_orderable_locations'],
+          'permission_callback' => [$this, 'check_permission'],
+        ],
+      ]
+    );
+  }
+
+  /**
+   * Retrieves rows from the wp_orderable_locations table if it exists.
+   *
+   * @param WP_REST_Request $request
+   * @return WP_REST_Response|WP_Error
+   */
+  public function get_orderable_locations(WP_REST_Request $request)
+  {
+    global $wpdb;
+
+    $table_name = $wpdb->prefix . 'orderable_locations';
+
+    // Check if table exists
+    $table_exists = $wpdb->get_var("SHOW TABLES LIKE '{$table_name}'");
+    if ($table_exists !== $table_name) {
+      // If table doesn't exist, return an empty array
+      return new WP_REST_Response([], 200);
+    }
+
+    $results = $wpdb->get_results("SELECT * FROM {$table_name}", ARRAY_A);
+
+    if ($wpdb->last_error) {
+      return new WP_Error(
+        'orderable_locations_error',
+        __('Failed to retrieve orderable locations.', 'square-woo-sync'),
+        ['status' => 500]
+      );
+    }
+
+    return new WP_REST_Response($results, 200);
   }
 
   public function get_webhook_status(WP_REST_Request $request): WP_REST_Response
@@ -183,7 +218,7 @@ class SettingsController extends RESTController
     return new WP_REST_Response(['paused' => $paused], 200);
   }
 
-  public function update_webhook_status(WP_REST_Request $request): WP_REST_Response
+  public function update_webhook_status(WP_REST_Request $request): WP_REST_Response | WP_Error
   {
     $params = $request->get_json_params();
     $paused = isset($params['paused']) ? (bool) $params['paused'] : false;
@@ -212,7 +247,7 @@ class SettingsController extends RESTController
    *
    * @return WP_REST_Response|WP_Error
    */
-  public function get_shipping_methods(): WP_REST_Response
+  public function get_shipping_methods(): WP_REST_Response | WP_Error
   {
     try {
       $shipping_methods = WC()->shipping()->get_shipping_methods();
@@ -269,33 +304,10 @@ class SettingsController extends RESTController
         $continue = false;  // Stop the loop if no more products are found
       }
     }
-    error_log('Completed inventory update for all products.');  // Logging when process completes
   }
 
   /**
-   * Initiates exporting of woo products to square in the background.
-   *
-   * @return WP_REST_Response Response object on success.
-   */
-  public function export_to_square(): WP_REST_Response
-  {
-    $response_obj = null;
-    $license_message = null;
-
-    $license_key = get_option("SquareWooSync_lic_Key");
-    $lice_email = get_option("SquareWooSync_lic_email");
-
-    if (\Square_Woo_Sync_Base::check_wp_plugin($license_key, $lice_email, $license_message, $response_obj, __FILE__)) {
-      $existing_options = get_option('square-woo-sync_settings', array());
-      $existing_options['exportStatus'] = 1;
-      $existing_options['exportResults'] = array();
-      update_option('square-woo-sync_settings', $existing_options);
-      wp_schedule_single_event(time(), 'export_products_to_square');
-      return new WP_REST_Response(array('message' => 'Export process initiated.'), 200);
-    } else {
-      return new WP_REST_Response(array('message' => 'Invalid licence key'), 401);
-    }
-  }
+ 
 
   /**
    * Exports woo products to square
@@ -316,7 +328,7 @@ class SettingsController extends RESTController
       $import = new WooImport();
 
       if (isset($existing_options['exportSynced']) && $existing_options['exportSynced'] === 0) {
-        $res = $import->import_products($uniqueProcessId, [], 0,);
+        $res = $import->import_products($uniqueProcessId, [], 0);
       } else {
         $res = $import->import_products($uniqueProcessId, [], 1);
       }
@@ -350,14 +362,12 @@ class SettingsController extends RESTController
 
   public function get_access_token(WP_REST_Request $request): WP_REST_Response
   {
-    $settings = get_option('square-woo-sync_settings', []);
-    $token = isset($settings['access_token']) ? $settings['access_token'] : null;
+    $squareHelper = new SquareHelper();
 
-    if ($token) {
-      $squareHelper = new SquareHelper($token);
-      $decryptedToken = $squareHelper->decrypt_access_token($token);
-      $maskedToken = substr($decryptedToken, 0, 3) . '...' . substr($decryptedToken, -3);
-      return rest_ensure_response(['access_token' => $maskedToken, 'status' => 200]);
+    if ($squareHelper->get_active_token() !== null) {
+      $settings = get_option('square-woo-sync_settings', []);
+      $encryptedToken = $settings['access_token'] ?? '';
+      return rest_ensure_response(['access_token' => $encryptedToken, 'status' => 200]);
     }
 
     return rest_ensure_response(['access_token' => 'Token not set or empty', 'status' => 400]);
@@ -368,6 +378,11 @@ class SettingsController extends RESTController
   {
     $token = sanitize_text_field($request->get_param('access_token'));
     $squareHelper = new SquareHelper();
+
+    delete_transient('sws_square_locations');
+    delete_transient('sws_square_modifiers');
+    delete_transient('sws_square_categories');
+    delete_transient('sws_square_groups_segments');
 
     if (!$squareHelper->is_token_valid($token)) {
       $error_data = ['message' => 'The provided token is invalid', 'status' => 400];
@@ -382,20 +397,56 @@ class SettingsController extends RESTController
     return rest_ensure_response(['message' => 'Access token updated successfully', 'status' => 200]);
   }
 
-  public function get_locations(): WP_REST_Response
+
+  /**
+   * Retrieves Square locations with transient caching and optional force refresh.
+   *
+   * @param WP_REST_Request $request
+   * @return WP_REST_Response
+   */
+  public function get_locations(WP_REST_Request $request): WP_REST_Response
   {
+    $cache_key = 'sws_square_locations';
+    $force_refresh = $request->get_param('force');
+
+    // if (!$force_refresh && ($cached = get_transient($cache_key)) !== false) {
+    //   return rest_ensure_response(['locations' => $cached, 'cached' => true, 'status' => 200]);
+    // }
+
     $square = new SquareHelper();
     $locations = $square->square_api_request('/locations');
-    return rest_ensure_response(['locations' => $locations, 'status' => 200]);
+
+    if (!is_wp_error($locations)) {
+      set_transient($cache_key, $locations, 600);
+    }
+
+    return rest_ensure_response(['locations' => $locations, 'cached' => false, 'status' => 200]);
   }
 
-  public function get_modifiers(): WP_REST_Response
+  /**
+   * Retrieves Square modifier lists with transient caching and optional force refresh.
+   *
+   * @param WP_REST_Request $request
+   * @return WP_REST_Response
+   */
+  public function get_modifiers(WP_REST_Request $request): WP_REST_Response
   {
+    $cache_key = 'sws_square_modifiers';
+    $force_refresh = $request->get_param('force');
+
+    if (!$force_refresh && ($cached = get_transient($cache_key)) !== false) {
+      return rest_ensure_response(['modifiers' => $cached, 'cached' => true, 'status' => 200]);
+    }
+
     $square = new SquareHelper();
     $modifiers = $square->square_api_request('/catalog/list?types=MODIFIER_LIST');
-    return rest_ensure_response(['modifiers' => $modifiers, 'status' => 200]);
-  }
 
+    if (!is_wp_error($modifiers)) {
+      set_transient($cache_key, $modifiers, 600);
+    }
+
+    return rest_ensure_response(['modifiers' => $modifiers, 'cached' => false, 'status' => 200]);
+  }
 
   // Delete the access token
   public function delete_access_token(): WP_REST_Response
@@ -407,6 +458,7 @@ class SettingsController extends RESTController
 
     return rest_ensure_response(['message' => 'Access token removed successfully']);
   }
+
 
 
   public function get_settings(WP_REST_Request $request): WP_REST_Response
@@ -530,7 +582,6 @@ class SettingsController extends RESTController
   public function update_settings(WP_REST_Request $request)
   {
     $params = $request->get_json_params();
-
     if (empty($params)) {
       $error_response = new WP_Error('empty_request', 'No settings provided in the request.', ['status' => 400]);
       return rest_ensure_response($error_response);

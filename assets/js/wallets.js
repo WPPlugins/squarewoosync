@@ -355,8 +355,6 @@ async function attachWalletButtons(
           jQuery("#shipping_phone").val(shippingContact.phone || "");
         }
 
-        console.log(billingContact)
-
         /*********************************************************/
         /** 3b) Update Legacy Billing & Shipping form fields    **/
         /*********************************************************/
@@ -490,7 +488,7 @@ async function attachWalletButtons(
         ? afterPayButtonContainer.querySelector(".sq-ap__button")
         : null;
 
-      if (afterPayButtonContainer) {
+      if (afterPayButtonContainer && !afterPayButtonExists) {
         const afterPayInstance =
           await payments.afterpayClearpay(paymentRequest);
 

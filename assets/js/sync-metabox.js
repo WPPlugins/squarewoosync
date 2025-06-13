@@ -1,248 +1,130 @@
 jQuery(document).ready(function ($) {
-  var nonce = swsAjax.nonce;
+  const nonce   = swsAjax.nonce;
+  const ajaxUrl = ajaxurl;
 
-  // =============== Export Button Logic ===============
+  /* =============== EXPORT VALIDATION =============== */
   const exportBtn = $("#export_to_square_button");
   if (exportBtn.length) {
     const productId = exportBtn.data("product-id");
+    const exportErr = $("<div>", { id: "export-validation-errors", css: { color: "red", "margin-top": "10px" } });
+    exportBtn.after(exportErr);
 
-    // Create a container for error messages and place it right after the button
-    const errorContainer = $("<div>", {
-      id: "export-validation-errors",
-      css: {
-        color: "red",
-        "margin-top": "10px",
-      },
-    });
-    exportBtn.after(errorContainer);
+    function validateExport() {
+      const exportFields = $(".sws-export-field:checked").map((_, el) => $(el).val()).get();
 
-    // Initially disable the button until validation completes
-    exportBtn.prop("disabled", true).text("Checking...");
+      exportBtn.prop("disabled", true).text("Checking…");
+      $.post(
+        ajaxUrl,
+        { action: "check_export_validation", nonce, product_id: productId, export_fields: exportFields },
+        (res) => {
+          console.log(res)
+          const isSuccess = res.success === true;
+          exportBtn.prop("disabled", !isSuccess).text(isSuccess ? "Export to Square" : "Not Exportable");
 
-    // Validate the product on page load
-    // We always validate the regular data, plus optional fields (images, categories) if checked
-    var exportFields = [];
-    $(".sws-export-field:checked").each(function () {
-      exportFields.push($(this).val());
-    });
-
-    $.ajax({
-      url: ajaxurl, // or swsAjax.ajaxurl if localized
-      type: "POST",
-      dataType: "json",
-      data: {
-        action: "check_export_validation",
-        product_id: productId,
-        nonce: nonce,
-        export_fields: exportFields, // new param for dynamic validation
-      },
-      success: function (response) {
-        if (response.success) {
-          // Valid -> enable Export button
-          exportBtn.prop("disabled", false).text("Export to Square");
-        } else {
-          // Not valid -> stay disabled, display reasons
-          exportBtn.prop("disabled", true).text("Not Exportable");
-
-          let reasonsHtml = "";
-          if (
-            response.data &&
-            response.data.reasons &&
-            Array.isArray(response.data.reasons)
-          ) {
-            reasonsHtml = "<ul>";
-            response.data.reasons.forEach(function (reason) {
-              reasonsHtml += "<li>" + reason + "</li>";
-            });
-            reasonsHtml += "</ul>";
+          if (!isSuccess && res.data?.reasons?.length) {
+            exportErr.html(`<p><strong>Export blocked due to the following issues:</strong></p><ul>${res.data.reasons.map(r => `<li>${r}</li>`).join("")}</ul>`);
+          } else if (isSuccess && res.data?.reasons?.length) {
+            exportErr.html(`<p><strong>Note:</strong> Some images will be skipped during export:</p><ul>${res.data.reasons.map(r => `<li>${r}</li>`).join("")}</ul>`);
           } else {
-            reasonsHtml =
-              "<p>" +
-              (response.data && response.data.message
-                ? response.data.message
-                : "Product cannot be exported.") +
-              "</p>";
+            exportErr.empty();
           }
-          errorContainer.html(reasonsHtml);
-        }
-      },
-      error: function () {
+        },
+        "json"
+      ).fail(() => {
         exportBtn.prop("disabled", true).text("Validation Error");
-        $("#post").prepend(
-          '<div class="notice notice-error is-dismissible"><p>Validation request failed unexpectedly.</p></div>'
-        );
-      },
-    });
-
-    // Re-validate on checkbox changes (optional but recommended),
-    // so the user doesn't have to refresh to see updated validation:
-    $(document).on("change", ".sws-export-field", function () {
-      exportBtn.prop("disabled", true).text("Re-checking...");
-
-      // Gather fields again
-      let newExportFields = [];
-      $(".sws-export-field:checked").each(function () {
-        newExportFields.push($(this).val());
+        exportErr.html('<p><strong>Error:</strong> Failed to validate export conditions.</p>');
       });
+    }
 
-      $.ajax({
-        url: ajaxurl,
-        type: "POST",
-        dataType: "json",
-        data: {
-          action: "check_export_validation",
-          product_id: productId,
-          nonce: nonce,
-          export_fields: newExportFields,
-        },
-        success: function (response) {
-          if (response.success) {
-            exportBtn.prop("disabled", false).text("Export to Square");
-            errorContainer.empty();
-          } else {
-            exportBtn.prop("disabled", true).text("Not Exportable");
-
-            let reasonsHtml = "";
-            if (
-              response.data &&
-              response.data.reasons &&
-              Array.isArray(response.data.reasons)
-            ) {
-              reasonsHtml = "<ul>";
-              response.data.reasons.forEach(function (reason) {
-                reasonsHtml += "<li>" + reason + "</li>";
-              });
-              reasonsHtml += "</ul>";
-            } else {
-              reasonsHtml =
-                "<p>" +
-                (response.data && response.data.message
-                  ? response.data.message
-                  : "Product cannot be exported.") +
-                "</p>";
-            }
-            errorContainer.html(reasonsHtml);
-          }
-        },
-        error: function () {
-          exportBtn.prop("disabled", true).text("Validation Error");
-          $("#post").prepend(
-            '<div class="notice notice-error is-dismissible"><p>Validation request failed unexpectedly (checkbox changed).</p></div>'
-          );
-        },
-      });
-    });
+    validateExport();
+    $(document).on("change", ".sws-export-field", validateExport);
   }
 
-  // When the user clicks the export button
-  $(document).on("click", "#export_to_square_button", function (event) {
-    event.preventDefault();
+  /* =============== SYNC VALIDATION =============== */
+  const syncBtn = $("#sync_to_square_button");
+  if (syncBtn.length) {
+    const productId = syncBtn.data("product-id");
+    const syncWarn  = $("<div>", { id: "sync-validation-errors", css: { color: "red", "margin-top": "10px" } });
+    syncBtn.after(syncWarn);
 
-    // Disable the button and change the text
-    $(this).prop("disabled", true).text("Exporting...");
+    function validateSync() {
+      const syncFields = $(".sws-data-field:checked").map((_, el) => $(el).val()).get();
+      syncBtn.prop("disabled", true).text("Checking…");
 
-    var productId = $(this).data("product-id");
+      $.post(
+        ajaxUrl,
+        { action: "check_sync_validation", nonce, product_id: productId, sync_fields: syncFields },
+        (res) => {
+          syncBtn.prop("disabled", false).text("Sync to Square");
 
-    // Gather the currently selected export fields
-    var exportFields = [];
-    $(".sws-export-field:checked").each(function () {
-      exportFields.push($(this).val());
-    });
+          if (res.success && (!res.data?.reasons || res.data.reasons.length === 0)) {
+            syncWarn.empty();
+          } else {
+            const reasons = res.data?.reasons || [];
+            const html = `<p><strong>The following data will be skipped during sync:</strong></p><ul>${reasons.map(r => `<li>${r}</li>`).join("")}</ul>`;
+            syncWarn.html(html);
+          }
+        },
+        "json"
+      ).fail(() => {
+        syncBtn.prop("disabled", false).text("Sync to Square");
+        $("#post").prepend('<div class="notice notice-error is-dismissible"><p>Sync validation failed unexpectedly.</p></div>');
+      });
+    }
 
-    $.ajax({
-      url: ajaxurl,
-      type: "post",
-      data: {
-        action: "export_to_square",
-        product_id: productId,
-        nonce: nonce,
-        export_fields: exportFields,
-      },
-      success: function (response) {
-        var data = response;
-        var noticeClass = data.success ? "notice-success" : "notice-error";
-        var noticeHtml =
-          '<div class="notice ' +
-          noticeClass +
-          ' is-dismissible"><p>' +
-          data.data.message +
-          "</p></div>";
+    validateSync();
+    $(document).on("change", ".sws-data-field", validateSync);
+  }
 
-        $("#post").prepend(noticeHtml);
+  /* =============== EXPORT CLICK =============== */
+  $(document).on("click", "#export_to_square_button", function (e) {
+    e.preventDefault();
+    const productId = $(this).data("product-id");
+    const exportFields = $(".sws-export-field:checked").map((_, el) => $(el).val()).get();
 
-        if (data.success) {
-          $(".sws-notice")
-            .text("Export completed!")
-            .css("color", "rgb(0,180,0)");
-          $("#export_to_square_button")
-            .addClass("success-button")
-            .text("Successfully Exported");
-        } else {
-          $("#export_to_square_button").prop("disabled", true).text("Failed");
+    $(this).prop("disabled", true).text("Exporting…");
+    $.post(
+      ajaxUrl,
+      { action: "export_to_square", nonce, product_id: productId, export_fields: exportFields },
+      (res) => {
+        const cls = res.success ? "notice-success" : "notice-error";
+        $("#post").prepend(`<div class="notice ${cls} is-dismissible"><p>${res.data.message}</p></div>`);
+        $(this).text(res.success ? "Successfully Exported" : "Failed")
+               .prop("disabled", !res.success)
+               .toggleClass("success-button", res.success);
+
+        if (res.success) {
+          $('#export_to_square_button').prop('disabled', true)
         }
       },
-      error: function () {
-        $("#post").prepend(
-          '<div class="notice notice-error is-dismissible"><p>Error occurred while exporting.</p></div>'
-        );
-        $("#export_to_square_button").prop("disabled", true).text("Failed");
-      },
+      "json"
+    ).fail(() => {
+      $("#post").prepend('<div class="notice notice-error is-dismissible"><p>Error occurred while exporting.</p></div>');
+      $(this).prop("disabled", true).text("Failed");
     });
   });
 
-  // =============== Sync Button Logic (Already in your code) ===============
-  // We’ll include the final version for completeness:
+  /* =============== SYNC CLICK =============== */
+  $(document).on("click", "#sync_to_square_button", function (e) {
+    e.preventDefault();
+    const productId = $(this).data("product-id");
+    const syncFields = $(".sws-data-field:checked").map((_, el) => $(el).val()).get();
 
-  $(document).on("click", "#sync_to_square_button", function (event) {
-    event.preventDefault();
-    $(this).prop("disabled", true).text("Updating...");
-
-    var productId = $(this).data("product-id");
-
-    // Collect sync checkboxes
-    var syncFields = [];
-    $(".sws-data-field:checked").each(function () {
-      syncFields.push($(this).val());
-    });
-
-    $.ajax({
-      url: ajaxurl,
-      type: "POST",
-      data: {
-        action: "sync_to_square",
-        product_id: productId,
-        nonce: nonce,
-        sync_fields: syncFields,
+    $(this).prop("disabled", true).text("Updating…");
+    $.post(
+      ajaxUrl,
+      { action: "sync_to_square", nonce, product_id: productId, sync_fields: syncFields },
+      (res) => {
+        const cls = res.success ? "notice-success" : "notice-error";
+        $("#post").prepend(`<div class="notice ${cls} is-dismissible"><p>${res.data.message}</p></div>`);
+        $(this).text(res.success ? "Successfully Updated" : "Failed")
+               .prop("disabled", !res.success)
+               .toggleClass("success-button", res.success);
       },
-      success: function (response) {
-        var data = response;
-        var noticeClass = data.success ? "notice-success" : "notice-error";
-        var noticeHtml =
-          '<div class="notice ' +
-          noticeClass +
-          ' is-dismissible"><p>' +
-          data.data.message +
-          "</p></div>";
-
-        $("#post").prepend(noticeHtml);
-
-        if (data.success) {
-          $(".sws-notice")
-            .text("Sync completed! Make some more changes to sync again.")
-            .css("color", "rgb(0,180,0)");
-          $("#sync_to_square_button")
-            .addClass("success-button")
-            .text("Successfully Updated");
-        } else {
-          $("#sync_to_square_button").prop("disabled", true).text("Failed");
-        }
-      },
-      error: function () {
-        $("#post").prepend(
-          '<div class="notice notice-error is-dismissible"><p>Error occurred while syncing.</p></div>'
-        );
-        $("#sync_to_square_button").prop("disabled", true).text("Failed");
-      },
+      "json"
+    ).fail(() => {
+      $("#post").prepend('<div class="notice notice-error is-dismissible"><p>Error occurred while syncing.</p></div>');
+      $(this).prop("disabled", true).text("Failed");
     });
   });
 });

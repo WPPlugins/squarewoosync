@@ -129,7 +129,6 @@ async function processCreditCardPayment(payments, creditCardPaymentRequest) {
       );
 
       const verificationResult = await payments.verifyBuyer(token, verificationDetails);
-    
 
       if (verificationResult.token) {
         attachVerificationTokenToForm(verificationResult.token);
@@ -157,3 +156,4 @@ async function processCreditCardPayment(payments, creditCardPaymentRequest) {
     return false;
   }
 }
+

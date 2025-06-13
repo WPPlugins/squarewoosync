@@ -15,5 +15,8 @@
   height: auto !important;
 }
 .sq-card-iframe-container iframe {
+}
 
+#afterpay-button {
+  min-width: 220px;
 }
