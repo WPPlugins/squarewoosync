@@ -32,7 +32,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
 
     $this->id = 'squaresync_credit';
     $this->icon = '';
-    $this->has_fields = false;
+    $this->has_fields = true;
     $this->method_title = $paymentTitle ?? 'Square Payments by SquareSync for Woo';
     $this->method_description = $paymentDescription ?? 'Accept payments online using Square. Credit card, Apple Pay, and Google Pay supported';
 
