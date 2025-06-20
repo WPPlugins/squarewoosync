@@ -40,7 +40,7 @@ class SyncProduct
       add_action('add_meta_boxes', array($this, 'add_sync_meta_box'));
 
 
-      add_action('admin_footer', array($this, 'add_ajax_script'));
+      add_action('admin_enqueue_scripts', [$this, 'enqueue_sync_metabox_scripts']);
 
       add_action('sws_sync_inventory_after_product_sold_event', [$this, 'sync_inventory_after_product_sold']);
       add_action('sws_sync_order_after_product_sold_event', [$this, 'create_order_in_background']);
@@ -418,22 +418,35 @@ class SyncProduct
   }
 
   /**
-   * Adds JavaScript for AJAX synchronization.
+   * Only load your JS on the *product* edit/new pages.
+   *
+   * @param  string $hook_suffix e.g. 'post.php', 'post-new.php', etc.
    */
-  public function add_ajax_script()
+  public function enqueue_sync_metabox_scripts($hook_suffix)
   {
-    $screen = get_current_screen();
-    if ('product' !== $screen->id) {
+    // Only on WP admin post-edit screens:
+    if ($hook_suffix !== 'post.php' && $hook_suffix !== 'post-new.php') {
       return;
     }
 
-    $js_file_url =  plugins_url('', SQUAREWOOSYNCPRO_FILE) . '/assets/js/sync-metabox.js';
+    // Make sure it’s the WooCommerce “product” post type:
+    $screen = get_current_screen();
+    if (! $screen || $screen->post_type !== 'product') {
+      return;
+    }
 
-    wp_enqueue_script('sws-custom-script', $js_file_url, array('jquery'), null, true);
-    wp_localize_script('sws-custom-script', 'swsAjax', array(
+    // Now enqueue *before* footer so WP can place it cleanly
+    wp_enqueue_script(
+      'sws-custom-script',
+      plugins_url('assets/js/sync-metabox.js', SQUAREWOOSYNC_FILE),
+      ['jquery'],
+      '1.0.0',
+      true
+    );
+    wp_localize_script('sws-custom-script', 'swsAjax', [
       'ajaxurl' => admin_url('admin-ajax.php'),
       'nonce'   => wp_create_nonce('sws_ajax_nonce'),
-    ));
+    ]);
   }
 
 
