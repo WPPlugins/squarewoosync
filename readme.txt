@@ -5,7 +5,7 @@ Tags: square,product sync,woocommerce square,payments
 Requires at least: 5.4
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 6.0.2
+Stable tag: 6.0.3
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -109,6 +109,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 6.0.3 =
+* Update 0auth url
+
 = 6.0.2 =
 * Fix product descriptions being uneditable
 

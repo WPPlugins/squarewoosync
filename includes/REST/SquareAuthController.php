@@ -332,7 +332,7 @@ class SquareAuthController extends RESTController
     /* inform the remote proxy */
     if ($merchant_id) {
       wp_remote_request(
-        'https://squaresyncforwoo.com/wp-json/square-oauth/v1/remove-mapping',
+        'https://api.squaresyncforwoo.com/wp-json/square-oauth/v1/remove-mapping',
         [
           'method'  => 'DELETE',
           'headers' => ['Content-Type' => 'application/json'],
