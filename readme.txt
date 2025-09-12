@@ -3,9 +3,9 @@
 Contributors: pixeldevsau, squarewoosync
 Tags: square,product sync,woocommerce square,payments
 Requires at least: 5.4
-Tested up to: 6.7
+Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 6.0.3
+Stable tag: 6.0.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -109,6 +109,11 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 6.0.4 =
+* Added Pro feature previews for Modifiers, Metafield Mapping, and Discounts
+* Enhanced settings UI with expandable Products menu
+* Improved navigation structure for Pro features
+
 = 6.0.3 =
 * Update 0auth url
 

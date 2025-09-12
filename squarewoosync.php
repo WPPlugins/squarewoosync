@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Plugin Name:     Square Sync for Woocommerce
+ * Plugin Name:     Square Sync for WooCommerce
  * Requires Plugins: woocommerce
  * Plugin URI:      https://squaresyncforwoo.com
  * Description:     Easily Sync your WooCommerce Square data in real-time with the SquareSync for Woo. Stock, titles, descriptions, orders and more. 
@@ -11,7 +11,7 @@
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         6.0.3
+ * Version:         6.0.4
  * Requires at least: 5.4
  * Requires PHP:      7.4
  * Tested up to: 6.8
@@ -30,7 +30,7 @@ use Pixeldev\SquareWooSync\Security\SquareTokenManager;
 
 final class SquareWooSync
 {
-  const VERSION = '6.0.3';
+  const VERSION = '6.0.4';
   const SLUG = 'squarewoosync';
 
   private $container = [];
