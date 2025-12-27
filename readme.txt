@@ -5,7 +5,7 @@ Tags: square,product sync,woocommerce square,payments
 Requires at least: 5.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 6.0.5
+Stable tag: 6.0.6
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,7 +17,7 @@ Square for WooCommerce makes your WooCommerce Square integration effortless. Con
 ### Pro Plugin Demo:
 https://www.youtube.com/watch?v=Ja_6UBHnDXk
 
-## Why Choose Square Sync for Your WooCommerce Square Integration?
+## Why Choose SquareSync for Your WooCommerce Square Integration?
 
 - **More Ways to Pay:** Easily accept Google Pay, Apple Pay, Afterpay, and credit cards at checkout.
 -   **Smooth Product Management:** Import and sync products directly from Square to WooCommerce.
@@ -109,6 +109,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 6.0.6 =
+* Update proxy endpoint.
+
 = 6.0.5 =
 * Bug fix: manual order syncing to Square sale price issue
 

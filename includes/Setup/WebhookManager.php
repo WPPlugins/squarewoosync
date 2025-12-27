@@ -31,7 +31,7 @@ class WebhookManager {
 	 * @param string $default_env  Default env ('live' or 'sandbox').
 	 */
 	public function __construct(
-		string $base_url     = 'https://api.squaresyncforwoo.com/wp-json/square-oauth/v1',
+		string $base_url     = 'https://proxy.squaresyncforwoo.com/wp-json/square-oauth/v1',
 		string $default_env  = 'live'
 	) {
 		$this->base         = untrailingslashit( $base_url );

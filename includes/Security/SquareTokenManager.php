@@ -25,7 +25,7 @@ class SquareTokenManager
   /* ─────────────────────────────  Config  ──────────────────────────── */
   private const OPTION          = 'squarewoosync_tokens';   // wp_options row
   private const CRON_HOOK       = 'sws_refresh_square_tokens_weekly';
-  private const REMOTE_ENDPOINT = 'https://api.squaresyncforwoo.com/wp-json/square-oauth/v1/refresh-token';
+  private const REMOTE_ENDPOINT = 'https://proxy.squaresyncforwoo.com/wp-json/square-oauth/v1/refresh-token';
 
   /* ───────────────────────────  Initialization  ───────────────────── */
   public static function init(): void
