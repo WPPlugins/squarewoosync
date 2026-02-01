@@ -11,10 +11,10 @@
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         6.0.7
+ * Version:         6.0.8
  * Requires at least: 5.4
  * Requires PHP:      7.4
- * Tested up to: 6.9
+ * Tested up to: 6.8
  *
  * @package         SquareWooSync
  */
@@ -30,7 +30,7 @@ use Pixeldev\SquareWooSync\Security\SquareTokenManager;
 
 final class SquareWooSync
 {
-  const VERSION = '6.0.7';
+  const VERSION = '6.0.8';
   const SLUG = 'squarewoosync';
 
   private $container = [];
@@ -300,10 +300,12 @@ final class SquareWooSync
   public function plugin_action_links($links)
   {
     $settings_link = '<a href="' . esc_url(admin_url('admin.php?page=squarewoosync#/settings/general')) . '">' . esc_html__('Settings', 'squarewoosync') . '</a>';
-    $documentation_link = '<a href="' . esc_url('https://squaresyncforwoo.com/documentation') . '" target="_blank">' . esc_html__('Documentation', 'squarewoosync') . '</a>';
+    $documentation_link = '<a href="' . esc_url('https://squaresyncforwoo.com/docs') . '" target="_blank">' . esc_html__('Documentation', 'squarewoosync') . '</a>';
+    $upgrade_link = '<a href="' . esc_url('https://squaresyncforwoo.com') . '" target="_blank" style="color: #2e7d32; font-weight: bold;">' . esc_html__('Upgrade to Pro', 'squarewoosync') . '</a>';
 
     $links[] = $settings_link;
     $links[] = $documentation_link;
+    $links[] = $upgrade_link;
 
     return $links;
   }
