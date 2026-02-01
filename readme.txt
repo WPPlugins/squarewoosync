@@ -5,17 +5,19 @@ Tags: square,product sync,woocommerce square,payments
 Requires at least: 5.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 6.0.4
+Stable tag: 6.0.5
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
 Sync WooCommerce and Square in real-time. Easy payments, inventory sync, orders, customer details, and loyalty rewards with SquareSync for Woo.
 
 == Description ==
-SquareSync for WooCommerce makes your WooCommerce Square integration effortless. Connect WooCommerce directly with Square to automatically sync products, inventory, orders, and customer data. No more manual updates or inventory mismatches. Offer versatile payment options like Google Pay, Apple Pay, Afterpay, and standard credit cards, and keep your store running smoothly with real-time syncing available in the Pro version.
+Square for WooCommerce makes your WooCommerce Square integration effortless. Connect WooCommerce directly with Square to automatically sync products, inventory, orders, and customer data. No more manual updates or inventory mismatches. Offer versatile payment options like Google Pay, Apple Pay, Afterpay, and standard credit cards, and keep your store running smoothly with real-time syncing available in the Pro version.
 
+### Pro Plugin Demo:
+https://www.youtube.com/watch?v=Ja_6UBHnDXk
 
-## Why Choose SquareSync for Your WooCommerce Square Integration?
+## Why Choose Square Sync for Your WooCommerce Square Integration?
 
 - **More Ways to Pay:** Easily accept Google Pay, Apple Pay, Afterpay, and credit cards at checkout.
 -   **Smooth Product Management:** Import and sync products directly from Square to WooCommerce.
@@ -57,8 +59,6 @@ SquareSync for WooCommerce makes your WooCommerce Square integration effortless.
 
 Learn more at [squaresyncforwoo.com](https://squaresyncforwoo.com)
 
-### Product Syncing Demo:
-https://www.youtube.com/watch?v=bg0l32Zeuts
 
 ### Customers and Role mapping demo:
 https://www.youtube.com/watch?v=K4Ac4q7vEGg
@@ -109,6 +109,9 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 6.0.5 =
+* Bug fix: manual order syncing to Square sale price issue
+
 = 6.0.4 =
 * Added Pro feature previews for Modifiers, Metafield Mapping, and Discounts
 * Enhanced settings UI with expandable Products menu

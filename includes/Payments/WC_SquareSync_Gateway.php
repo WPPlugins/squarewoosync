@@ -67,7 +67,7 @@ class WC_SquareSync_Gateway extends WC_Payment_Gateway_CC
     $this->total_label_suffix = $total_label_suffix ? " ($total_label_suffix)" : '';
 
     add_action('woocommerce_update_options_payment_gateways_' . $this->id, [$this, 'process_admin_options']);
-    add_action('wp_enqueue_scripts', [$this, 'enqueue_scripts']);
+    add_action('wp_enqueue_scripts', [$this, 'enqueue_scripts'], 9);
     add_filter('woocommerce_checkout_fields', [$this, 'remove_credit_card_fields']);
     // Hook for saving the options
     add_action('woocommerce_update_options_payment_gateways_' . $this->id, [$this, 'process_admin_options']);

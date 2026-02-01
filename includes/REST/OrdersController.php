@@ -560,8 +560,15 @@ class OrdersController extends RESTController
       $product = $item->get_product();
       $quantity = $item->get_quantity();
 
-      // Calculate the price based on whether tax is inclusive or not
-      $price = $taxes_enabled ? wc_get_price_excluding_tax($product) : $product->get_price();
+      // Use the actual price paid from the order item, not the current product price
+      // This ensures that if a product was on sale at the time of purchase, we sync the sale price
+      if ($taxes_enabled && $is_tax_inclusive) {
+        // Get the line total excluding tax (what the customer paid before tax)
+        $price = $item->get_subtotal() / $quantity;
+      } else {
+        // Get the line total (what the customer actually paid per item)
+        $price = $item->get_total() / $quantity;
+      }
       $price_cents = round($price * $multiplier);
 
 
