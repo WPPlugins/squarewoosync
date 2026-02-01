@@ -950,7 +950,9 @@ class SyncProduct
       return;
     }
 
-    if ($order->get_payment_method() === 'squaresync_credit') {
+    // Don't auto-create Square orders for Square payment gateways (they create their own orders)
+    $square_payment_methods = ['squaresync_credit', 'squaresync_cashapp'];
+    if (in_array($order->get_payment_method(), $square_payment_methods)) {
       return;
     }
 

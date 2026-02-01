@@ -11,10 +11,10 @@
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         6.0.6
+ * Version:         6.0.7
  * Requires at least: 5.4
  * Requires PHP:      7.4
- * Tested up to: 6.8
+ * Tested up to: 6.9
  *
  * @package         SquareWooSync
  */
@@ -30,7 +30,7 @@ use Pixeldev\SquareWooSync\Security\SquareTokenManager;
 
 final class SquareWooSync
 {
-  const VERSION = '6.0.6';
+  const VERSION = '6.0.7';
   const SLUG = 'squarewoosync';
 
   private $container = [];
@@ -191,6 +191,20 @@ final class SquareWooSync
       $gateways[] = $this->container['gateway'];
     }
 
+    // Add Cash App Pay gateway if enabled
+    $gateway_settings = get_option('woocommerce_squaresync_credit_settings', array());
+    $cashapp_enabled = isset($gateway_settings['enable_cash_app_pay']) && $gateway_settings['enable_cash_app_pay'] === 'yes';
+
+    if ($cashapp_enabled) {
+      if (empty($this->container['cashapp_gateway'])) {
+        $this->container['cashapp_gateway'] = new \Pixeldev\SquareWooSync\Payments\WC_SquareSync_CashApp_Gateway();
+      }
+
+      if (!in_array($this->container['cashapp_gateway'], $gateways, true)) {
+        $gateways[] = $this->container['cashapp_gateway'];
+      }
+    }
+
     return $gateways;
   }
 
@@ -248,8 +262,18 @@ final class SquareWooSync
   public function register_payment_method_block_integrations($payment_method_registry)
   {
     if (class_exists('\Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType')) {
+      // Register main Square gateway blocks support
       $blocks = new WC_SquareSync_Gateway_Blocks_Support;
       $payment_method_registry->register($blocks);
+
+      // Register Cash App Pay blocks support if enabled
+      $gateway_settings = get_option('woocommerce_squaresync_credit_settings', array());
+      $cashapp_enabled = isset($gateway_settings['enable_cash_app_pay']) && $gateway_settings['enable_cash_app_pay'] === 'yes';
+
+      if ($cashapp_enabled) {
+        $cashapp_blocks = new \Pixeldev\SquareWooSync\Payments\Blocks\WC_SquareSync_CashApp_Gateway_Blocks_Support;
+        $payment_method_registry->register($cashapp_blocks);
+      }
     }
   }
 

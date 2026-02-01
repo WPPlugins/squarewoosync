@@ -287,7 +287,7 @@ class OrdersController extends RESTController
 
     $taxes_enabled = get_option('woocommerce_calc_taxes') === 'yes';
     $is_tax_inclusive = get_option('woocommerce_prices_include_tax') === 'yes';
-    $has_taxes = false;
+    $tax_uids = [];
 
     // Apply tax as additive, Square will calculate based on this.
     if ($taxes_enabled) {
@@ -297,20 +297,23 @@ class OrdersController extends RESTController
         $tax_percentage_string = \WC_Tax::get_rate_percent($tax_rate_id); // Get the tax percentage (e.g., "10%")
         $tax_percentage = rtrim($tax_percentage_string, '%'); // Strip the "%" symbol, keep it as a string
 
+        // Create unique tax UID using rate ID to avoid duplicates
+        $tax_uid = 'order-tax-' . $tax_rate_id;
+
         // Apply tax data to the order
         $order_data['order']['taxes'][] = [
-          'uid' => 'order-tax', // Unique Tax ID from the order
+          'uid' => $tax_uid,
           'name' => $item->get_label(),
           'percentage' => $tax_percentage, // Tax percentage
           'scope' => 'ORDER',
           'inclusion_type' => $is_tax_inclusive ? 'INCLUSIVE' : 'ADDITIVE', // Set inclusion type based on WooCommerce setting
         ];
-        $has_taxes = true;
+        $tax_uids[] = $tax_uid;
       }
     }
 
     // Fetch line items with updated tax handling
-    $line_items = $this->getOrderLineItems($order, $has_taxes);
+    $line_items = $this->getOrderLineItems($order, $tax_uids);
     $order_data['order']['line_items'] = $line_items;
 
     // Handle discounts (ensure discounts are subtracted after tax is calculated)
@@ -356,6 +359,30 @@ class OrdersController extends RESTController
     }
   }
 
+  /**
+   * Get the Square location ID for an order.
+   * Can be filtered to allow custom location logic based on order properties.
+   *
+   * @param \WC_Order $order The WooCommerce order object.
+   * @return string The Square location ID.
+   */
+  public function getLocationId($order)
+  {
+    $settings = get_option('square-woo-sync_settings', []);
+    $location_id = $settings['location'] ?? '';
+
+    /**
+     * Filter the Square location ID for an order.
+     *
+     * Allows customization of which Square location to use based on order properties
+     * such as shipping address, product categories, or custom meta data.
+     *
+     * @param string $location_id The default location ID from settings.
+     * @param \WC_Order $order The WooCommerce order object.
+     * @return string The filtered location ID.
+     */
+    return apply_filters('square_woo_sync_order_location_id', $location_id, $order);
+  }
 
   public function addOrderFeesAsServiceCharges($order): array
   {
@@ -529,7 +556,7 @@ class OrdersController extends RESTController
     return 0;
   }
 
-  public function getOrderLineItems($order, $has_taxes = false): array
+  public function getOrderLineItems($order, $tax_uids = []): array
   {
     $line_items = [];
     $currency = $order->get_currency();
@@ -585,12 +612,10 @@ class OrdersController extends RESTController
 
       ];
 
-      if ($has_taxes) {
-        $line_item['applied_taxes'] = [
-          [
-            'tax_uid' => 'order-tax',
-          ]
-        ];
+      if (!empty($tax_uids)) {
+        $line_item['applied_taxes'] = array_map(function($uid) {
+          return ['tax_uid' => $uid];
+        }, $tax_uids);
       }
 
       // Collect modifiers for the line item
@@ -1081,5 +1106,19 @@ class OrdersController extends RESTController
       'total' => count($orders),
       'max_num_pages' => ceil(count($orders) / $per_page),
     ], 200);
+  }
+
+  /**
+   * Extract tip amount from order.
+   * Free version doesn't support tips, so always returns 0.
+   * Premium version would extract tip from order meta.
+   *
+   * @param \WC_Order $order The WooCommerce order object.
+   * @return float The tip amount (always 0 in free version).
+   */
+  public function extractTipAmount($order)
+  {
+    // Free version doesn't support tips
+    return 0.0;
   }
 }

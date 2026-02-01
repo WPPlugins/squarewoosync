@@ -83,7 +83,7 @@ final class WC_SquareSync_Gateway_Blocks_Support extends AbstractPaymentMethodTy
         ? 'sandbox-sq0idb-LMyDEf_itd9_DZukD9RGCQ'
         : 'sq0idp-HD7Og08_uCPjxkaEgoG40Q';
 
-      // Additional location sgitettings
+      // Additional location settings
       $settings = get_option('square-woo-sync_settings', []);
       $locationId = isset($settings['location']) ? $settings['location'] : '';
 
@@ -113,6 +113,7 @@ final class WC_SquareSync_Gateway_Blocks_Support extends AbstractPaymentMethodTy
         'enable_google_pay' => $this->gateway->get_option('enable_google_pay'),
         'enable_apple_pay' => $this->gateway->get_option('enable_apple_pay'),
         'enable_after_pay' => $this->gateway->get_option('enable_after_pay'),
+        'enable_cash_app_pay' => $this->gateway->get_option('enable_cash_app_pay'),
         'general_error'            => __('An error occurred, please try again or try an alternate form of payment.', 'woocommerce-square'),
         'ajax_url'                 => \WC_AJAX::get_endpoint('%%endpoint%%'),
         'process_checkout_nonce'   => wp_create_nonce('woocommerce-process_checkout'),

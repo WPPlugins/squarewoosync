@@ -1,25 +1,24 @@
-
 === Square Sync for WooCommerce | Comprehensive Data Sync Between Square and WooCommerce ===
 Contributors: pixeldevsau, squarewoosync
 Tags: square,product sync,woocommerce square,payments
 Requires at least: 5.4
-Tested up to: 6.8
+Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 6.0.6
+Stable tag: 6.0.7
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
 Sync WooCommerce and Square in real-time. Easy payments, inventory sync, orders, customer details, and loyalty rewards with SquareSync for Woo.
 
 == Description ==
-Square for WooCommerce makes your WooCommerce Square integration effortless. Connect WooCommerce directly with Square to automatically sync products, inventory, orders, and customer data. No more manual updates or inventory mismatches. Offer versatile payment options like Google Pay, Apple Pay, Afterpay, and standard credit cards, and keep your store running smoothly with real-time syncing available in the Pro version.
+Square for WooCommerce makes your WooCommerce Square integration effortless. Connect WooCommerce directly with Square to automatically sync products, inventory, orders, and customer data. No more manual updates or inventory mismatches. Offer versatile payment options like Cash App Pay, Google Pay, Apple Pay, Afterpay, and standard credit cards, and keep your store running smoothly with real-time syncing available in the Pro version.
 
 ### Pro Plugin Demo:
 https://www.youtube.com/watch?v=Ja_6UBHnDXk
 
 ## Why Choose SquareSync for Your WooCommerce Square Integration?
 
-- **More Ways to Pay:** Easily accept Google Pay, Apple Pay, Afterpay, and credit cards at checkout.
+- **More Ways to Pay:** Easily accept Cash App Pay, Google Pay, Apple Pay, Afterpay, and credit cards at checkout.
 -   **Smooth Product Management:** Import and sync products directly from Square to WooCommerce.
 -   **Seamless Order & Inventory Updates:** Keep inventory accurate and orders in sync—real-time.
 -   **Personalized Shopping Experience:** Sync customer groups and map roles for special discounts, memberships, and loyalty rewards.
@@ -27,7 +26,7 @@ https://www.youtube.com/watch?v=Ja_6UBHnDXk
 
 ## Free Features:
 
--   **Flexible Payment Methods:** Add Google Pay, Apple Pay, Afterpay / Clearpay and credit cards.
+-   **Flexible Payment Methods:** Add Cash App Pay, Google Pay, Apple Pay, Afterpay / Clearpay and credit cards.
 -   **WooCommerce Subscriptions Support:** Process re-occuring payments with WooCommerce Subscriptions
 -   **WooCommerce Block Checkout Support:** Fully compatible with the latest WooCommerce checkout blocks.
 -   **Smart Product Import:** Bring Square products into WooCommerce without manual work.
@@ -109,6 +108,11 @@ We provide dedicated customer support for any questions or issues you may encoun
 4-Order and Transaction Sync
 
 == Changelog ==
+= 6.0.7 =
+* Added Cash App Pay payment gateway support
+* Supports both WooCommerce Blocks and classic checkout
+* Full integration with Square Payments API
+
 = 6.0.6 =
 * Update proxy endpoint.
 
