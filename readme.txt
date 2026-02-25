@@ -1,60 +1,60 @@
 
 === Square Sync for WooCommerce | Comprehensive Data Sync Between Square and WooCommerce ===
 Contributors: pixeldevsau, squarewoosync
-Tags: square,product sync,woocommerce square,payments
+Tags: square, square sync, woocommerce square, square payments, square inventory
 Requires at least: 5.4
-Tested up to: 6.8
+Tested up to: 6.9.1
 Requires PHP: 7.4
-Stable tag: 6.0.8
+Stable tag: 6.0.9
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Sync WooCommerce and Square in real-time. Easy payments, inventory sync, orders, customer details, and loyalty rewards with Square Sync for Woo.
+Square sync for WooCommerce — connect your Square POS to sync Square products, inventory, orders, customers and more  with WooCommerce in real-time.
 
 == Description ==
-Square for WooCommerce makes your WooCommerce Square integration effortless. Connect WooCommerce directly with Square to automatically sync products, inventory, orders, and customer data. No more manual updates or inventory mismatches. Offer versatile payment options like Cash App Pay, Google Pay, Apple Pay, Afterpay, and standard credit cards, and keep your store running smoothly with real-time syncing available in the Pro version.
+Square Sync for WooCommerce makes connecting your Square POS with WooCommerce effortless. Automatically sync Square products, Square inventory, Square orders, and Square customer data directly to your WooCommerce store. No more manual updates or inventory mismatches between Square and WooCommerce. Accept Square payments including Cash App Pay, Google Pay, Apple Pay, Afterpay, and credit cards — and keep your Square and WooCommerce stores running in perfect sync with real-time Square updates available in the Pro version.
 
 ### Pro Plugin Demo:
 https://www.youtube.com/watch?v=Ja_6UBHnDXk
 
-## Why Choose SquareSync for Your WooCommerce Square Integration?
+## Why Choose Square Sync for Your Square to WooCommerce Integration?
 
-- **More Ways to Pay:** Easily accept Cash App Pay, Google Pay, Apple Pay, Afterpay, and credit cards at checkout.
--   **Smooth Product Management:** Import and sync products directly from Square to WooCommerce.
--   **Seamless Order & Inventory Updates:** Keep inventory accurate and orders in sync—real-time.
--   **Personalized Shopping Experience:** Sync customer groups and map roles for special discounts, memberships, and loyalty rewards.
+- **Square Payment Methods:** Easily accept Square payments including Cash App Pay, Google Pay, Apple Pay, Afterpay, and credit cards at checkout.
+-   **Square Product Management:** Import and sync Square products directly to WooCommerce with one click.
+-   **Square Inventory & Order Sync:** Keep Square inventory accurate and Square orders in sync — in real-time.
+-   **Square Customer Sync:** Sync Square customer groups and map roles for special discounts, memberships, and Square loyalty rewards.
 
 
 ## Free Features:
 
--   **Flexible Payment Methods:** Add Cash App Pay, Google Pay, Apple Pay, Afterpay / Clearpay and credit cards.
--   **WooCommerce Subscriptions Support:** Process re-occuring payments with WooCommerce Subscriptions
--   **WooCommerce Block Checkout Support:** Fully compatible with the latest WooCommerce checkout blocks.
--   **Smart Product Import:** Bring Square products into WooCommerce without manual work.
--   **One-Click Sync:** Update inventory, orders, and transactions in seconds.
--   **WooCommerce to Square Sync:** Keep your catalog and order data aligned.
--   **Customizable Sync Settings:** Adjust prices, stock, and descriptions to fit your needs.
--   **Simple Interface:** No tech expertise required—just straightforward controls.
--   **Orders:** Keep financial records current and accurate.
+-   **Square Payment Methods:** Accept Square payments via Cash App Pay, Google Pay, Apple Pay, Afterpay / Clearpay and credit cards.
+-   **WooCommerce Subscriptions Support:** Process recurring Square payments with WooCommerce Subscriptions.
+-   **WooCommerce Block Checkout Support:** Fully compatible with the latest WooCommerce checkout blocks for Square payments.
+-   **Square Product Import:** Bring your Square product catalog into WooCommerce without manual work.
+-   **One-Click Square Sync:** Update Square inventory, orders, and transactions in seconds.
+-   **WooCommerce to Square Sync:** Keep your WooCommerce catalog and Square order data aligned.
+-   **Customizable Square Sync Settings:** Adjust Square prices, stock levels, and descriptions to fit your needs.
+-   **Simple Interface:** No tech expertise required — connect Square to WooCommerce with straightforward controls.
+-   **Square Order Sync:** Keep Square financial records and WooCommerce orders current and accurate.
 
 ### PRO Features:
 
--   **Real-Time Sync:** Get instant updates for orders, inventory, pricing, customers and all product data.
--   **Auto Order import/Export**	Automatically import your Square orders into WooCommerce and vise-versa
--   **Order status syncing**	Automatically sync your Square order statuses to WooCommerce and vise-versa
--   **Local Pickup Mapping**	Map your Square local pickup fullfillment method with WooCommerce
--   **Square Modifiers**	Map your Square product modifiers to WooCommerce orders
--   **Automated Scheduling:** Set automatic sync intervals—no manual intervention needed.
--   **Product Matching:** Easily connect existing WooCommerce products with Square items.
--   **Auto Product Creation:** Add products in WooCommerce and have them instantly created in Square, and vice versa.
--   **Auto Product Deletion:** Automatically delete your Square or WooCommerce products when deleted in one platform
--   **Variations Support:** Manage all product variations, including images, without duplicates.
--   **Advanced Image Import:** Keep product images organized and clean.
+-   **Real-Time Square Sync:** Get instant Square updates for orders, inventory, pricing, customers and all product data.
+-   **Auto Square Order Import/Export:**	Automatically import your Square orders into WooCommerce and vice-versa.
+-   **Square Order Status Syncing:**	Automatically sync your Square order statuses to WooCommerce and vice-versa.
+-   **Square Local Pickup Mapping:**	Map your Square local pickup fulfillment method with WooCommerce.
+-   **Square Modifiers:**	Map your Square product modifiers to WooCommerce orders.
+-   **Automated Square Scheduling:** Set automatic Square sync intervals — no manual intervention needed.
+-   **Square Product Matching:** Easily connect existing WooCommerce products with Square catalog items.
+-   **Auto Square Product Creation:** Add products in WooCommerce and have them instantly created in Square, and vice versa.
+-   **Auto Square Product Deletion:** Automatically delete your Square or WooCommerce products when deleted in one platform.
+-   **Square Variations Support:** Manage all Square product variations, including images, without duplicates.
+-   **Square Image Import:** Keep Square product images organized and clean.
 -   **Bulk Export to Square:** Move your entire WooCommerce catalog into Square easily.
--   **Hierarchical Category Import:** Mirror your category structure for easy navigation.
--   **Customer Sync & Role Mapping:** Sync Square customer groups to WordPress roles and offer tailored experiences.
--  **Auto customer creation:**	Automatically create Square or WooCommerce customers. 
--   **Square Loyalty Integration:** Let customers earn and redeem loyalty points seamlessly.
+-   **Square Category Import:** Mirror your Square category structure in WooCommerce for easy navigation.
+-   **Square Customer Sync & Role Mapping:** Sync Square customer groups to WordPress roles and offer tailored experiences.
+-   **Auto Square Customer Creation:**	Automatically create Square or WooCommerce customers.
+-   **Square Loyalty Integration:** Let customers earn and redeem Square loyalty points seamlessly.
 
 
 Learn more at [squaresyncforwoo.com](https://squaresyncforwoo.com)
@@ -83,31 +83,34 @@ Our plugin seamlessly integrates with Square, a comprehensive payment processing
 
 == Frequently Asked Questions ==
 = Can I choose specific data to sync between Square and WooCommerce? =
-Yes, our Dynamic Data Import feature allows you to select exactly which data points you want to synchronize, such as pricing, stock levels, and product descriptions.
+Yes, our Dynamic Data Import feature allows you to select exactly which Square data points you want to synchronize with WooCommerce, such as Square pricing, stock levels, and product descriptions.
 
-= How does the real-time syncing work? (PRO ONLY) =
-Only our [SquareSync for Woocommerce PRO](https://squaresyncforwoo.com/) plugin supports real-time syncing. Real-time syncing in our PRO version ensures that inventory, orders, and transaction changes in Square are immediately reflected in WooCommerce and vice versa.
+= How does real-time Square syncing work? (PRO ONLY) =
+Only our [Square Sync for WooCommerce PRO](https://squaresyncforwoo.com/) plugin supports real-time Square syncing. Real-time Square syncing in our PRO version ensures that Square inventory, Square orders, and transaction changes are immediately reflected in WooCommerce and vice versa.
 
-= Can I manually sync data? =
-Yes! You can manually sync data between Square and WooCommerce and vice versa. Choose from all data fields or select a few; it's up to you!
+= Can I manually sync Square data? =
+Yes! You can manually sync Square data between Square and WooCommerce and vice versa. Choose from all Square data fields or select a few; it's up to you!
 
-= Will this plugin work with product variations? (PRO ONLY) =
-Our pro version of the plugin supports various product variations, so you can manage complex inventories with ease.
+= Does this plugin support Square product variations? (PRO ONLY) =
+Our pro version of the plugin supports Square product variations, so you can manage complex Square inventories with ease.
 
-= Can I import images and categories? (PRO ONLY) =
-Only our [SquareSync for Woocommerce PRO](https://squaresyncforwoo.com/) plugin includes a smart image import feature that ensures no duplicate images are imported, streamlining your visual management. Additionally, it supports the import of categories, maintaining hierarchical structures for efficient organization and navigation.
+= Can I import Square images and categories? (PRO ONLY) =
+Only our [Square Sync for WooCommerce PRO](https://squaresyncforwoo.com/) plugin includes a smart Square image import feature that ensures no duplicate images are imported, streamlining your visual management. Additionally, it supports the import of Square categories, maintaining hierarchical structures for efficient organization and navigation.
 
-= What kind of customer support do you offer?  =
-We provide dedicated customer support for any questions or issues you may encounter. Our team is committed to helping you make the most out of our plugin.
+= What kind of customer support do you offer for Square Sync? =
+We provide dedicated customer support for any Square integration questions or issues you may encounter. Our team is committed to helping you make the most out of our Square Sync plugin.
 
 == Screenshots ==
 
-1-Dashboard
+1-Square Sync Dashboard
 2-Square Inventory Import
-3-Dynamic Data Import
-4-Order and Transaction Sync
+3-Square Dynamic Data Import
+4-Square Order and Transaction Sync
 
 == Changelog ==
+= 6.0.9 =
+* Update plugin icon and readme
+
 = 6.0.8 =
 * Updated documentation links
 * Added Upgrade to Pro link in plugin actions
