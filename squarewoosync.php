@@ -11,7 +11,7 @@
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         6.0.9
+ * Version:         6.1.0
  * Requires at least: 5.4
  * Requires PHP:      7.4
  * Tested up to: 6.9.1
@@ -30,7 +30,7 @@ use Pixeldev\SquareWooSync\Security\SquareTokenManager;
 
 final class SquareWooSync
 {
-  const VERSION = '6.0.9';
+  const VERSION = '6.1.0';
   const SLUG = 'squarewoosync';
 
   private $container = [];
@@ -142,9 +142,13 @@ final class SquareWooSync
     }
 
     Logger::init();
+    \Pixeldev\SquareWooSync\Logger\DebugLogger::init();
 
     $this->container['assets'] = new Pixeldev\SquareWooSync\Assets\Manager();
     $this->container['rest_api'] = new Pixeldev\SquareWooSync\REST\Api();
+
+    // Background job: bulk-match simple products by SKU.
+    \Pixeldev\SquareWooSync\Admin\Helpers\BulkMatchProductsJob::register();
     $this->container['sync_product'] = new Pixeldev\SquareWooSync\Woo\SyncProduct();
     $this->container['square_import'] = new Pixeldev\SquareWooSync\Square\SquareImport();
     $this->container['woo_validator'] = new Pixeldev\SquareWooSync\Woo\ValidateWooProduct();
@@ -173,6 +177,9 @@ final class SquareWooSync
 
     $wooOrders = new \Pixeldev\SquareWooSync\Orders\WooOrder();
     $wooOrders::init_hooks();
+
+    // WP-Cron tester (Tools page) — fires the test hook so the React poller can confirm WP-Cron is healthy.
+    add_action('sws_cron_health_check', ['\Pixeldev\SquareWooSync\REST\ToolsController', 'cron_test_fire']);
   }
 
   public function add_gateway($gateways)

@@ -5,7 +5,7 @@ Tags: square, square sync, woocommerce square, square payments, square inventory
 Requires at least: 5.4
 Tested up to: 6.9.1
 Requires PHP: 7.4
-Stable tag: 6.0.9
+Stable tag: 6.1.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -108,6 +108,10 @@ We provide dedicated customer support for any Square integration questions or is
 4-Square Order and Transaction Sync
 
 == Changelog ==
+= 6.1.0 =
+* Added onboarding wizard for first-time setup
+* Added Tools page with WP-Cron health check and diagnostics
+
 = 6.0.9 =
 * Update plugin icon and readme
 
