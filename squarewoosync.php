@@ -11,10 +11,10 @@
  * License:         GPLv2 or later
  * License URI:     http://www.gnu.org/licenses/gpl-2.0.html
  * Domain Path:     /languages
- * Version:         6.1.0
+ * Version:         6.1.1
  * Requires at least: 5.4
  * Requires PHP:      7.4
- * Tested up to: 6.9.1
+ * Tested up to:    7.0.0
  *
  * @package         SquareWooSync
  */
@@ -30,7 +30,7 @@ use Pixeldev\SquareWooSync\Security\SquareTokenManager;
 
 final class SquareWooSync
 {
-  const VERSION = '6.1.0';
+  const VERSION = '6.1.1';
   const SLUG = 'squarewoosync';
 
   private $container = [];
