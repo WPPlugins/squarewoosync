@@ -158,6 +158,12 @@ class Manager
     wp_localize_script('sws-app', 'swsData', array(
       'nonce' => wp_create_nonce('sws_sec_nonce'),
       'roles' => $roles_array,
+      // Authoritative URLs for the Square OAuth round-trip. Using admin_url()/
+      // rest_url() keeps the WordPress subdirectory (e.g. /wordpress) intact,
+      // which window.location.origin on the client would otherwise drop and
+      // 404 the callback.
+      'adminUrl' => admin_url('admin.php?page=squarewoosync'),
+      'webhookCallbackUrl' => rest_url('sws/v1/square-inventory/update'),
     ));
   }
 }

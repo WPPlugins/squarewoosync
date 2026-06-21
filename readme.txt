@@ -3,9 +3,9 @@
 Contributors: pixeldevsau, squarewoosync
 Tags: square, square sync, woocommerce square, square payments, square inventory
 Requires at least: 5.4
-Tested up to: 7.0.0
+Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 6.1.1
+Stable tag: 6.1.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -27,33 +27,34 @@ https://www.youtube.com/watch?v=Ja_6UBHnDXk
 
 ## Free Features:
 
--   **Square Payment Methods:** Accept Square payments via Cash App Pay, Google Pay, Apple Pay, Afterpay / Clearpay and credit cards.
--   **WooCommerce Subscriptions Support:** Process recurring Square payments with WooCommerce Subscriptions.
--   **WooCommerce Block Checkout Support:** Fully compatible with the latest WooCommerce checkout blocks for Square payments.
--   **Square Product Import:** Bring your Square product catalog into WooCommerce without manual work.
--   **One-Click Square Sync:** Update Square inventory, orders, and transactions in seconds.
+-   **Square Payments:** Accept Square payments via Cash App Pay, Google Pay, Apple Pay, Afterpay / Clearpay and credit cards.
+-   **Block & Classic Checkout:** Fully compatible with both the WooCommerce checkout blocks and the classic checkout.
+-   **WooCommerce Subscriptions:** Process recurring Square payments with WooCommerce Subscriptions.
+-   **Square Product Import:** Bring your Square catalog into WooCommerce — no manual entry.
+-   **One-Click Sync:** Update Square inventory, orders, and transactions in seconds.
 -   **WooCommerce to Square Sync:** Keep your WooCommerce catalog and Square order data aligned.
--   **Customizable Square Sync Settings:** Adjust Square prices, stock levels, and descriptions to fit your needs.
--   **Simple Interface:** No tech expertise required — connect Square to WooCommerce with straightforward controls.
--   **Square Order Sync:** Keep Square financial records and WooCommerce orders current and accurate.
+-   **Customizable Sync:** Choose exactly what syncs — Square prices, stock levels and descriptions.
+-   **Order Sync:** Keep Square financial records and WooCommerce orders accurate and up to date.
+-   **Simple Setup:** No tech expertise required — connect Square to WooCommerce with straightforward controls.
 
 ### PRO Features:
 
--   **Real-Time Square Sync:** Get instant Square updates for orders, inventory, pricing, customers and all product data.
--   **Auto Square Order Import/Export:**	Automatically import your Square orders into WooCommerce and vice-versa.
--   **Square Order Status Syncing:**	Automatically sync your Square order statuses to WooCommerce and vice-versa.
--   **Square Local Pickup Mapping:**	Map your Square local pickup fulfillment method with WooCommerce.
--   **Square Modifiers:**	Map your Square product modifiers to WooCommerce orders.
--   **Automated Square Scheduling:** Set automatic Square sync intervals — no manual intervention needed.
--   **Square Product Matching:** Easily connect existing WooCommerce products with Square catalog items.
--   **Auto Square Product Creation:** Add products in WooCommerce and have them instantly created in Square, and vice versa.
--   **Auto Square Product Deletion:** Automatically delete your Square or WooCommerce products when deleted in one platform.
--   **Square Variations Support:** Manage all Square product variations, including images, without duplicates.
+-   **Multi-Location Support:** Sync inventory across all your Square locations — combine stock into a single WooCommerce figure or track it per location, see every location's stock right on the product, and automatically split orders across locations based on real-time availability.
+-   **Real-Time Square Sync:** Instantly reflect Square changes to orders, inventory, pricing, customers and product data — and push WooCommerce changes straight back to Square.
+-   **Automated Scheduling:** Set automatic sync intervals and keep Square and WooCommerce aligned hands-free — built to handle very large catalogs without overlapping runs.
+-   **Auto Order Import & Export:** Automatically move orders between Square and WooCommerce, both ways.
+-   **Order Status Syncing:** Keep Square and WooCommerce order statuses in step automatically.
+-   **Auto Product Creation:** Add a product in WooCommerce and have it created in Square instantly — and vice versa.
+-   **Auto Product Deletion:** Delete a product in one platform and have it removed from the other automatically.
+-   **Square Product Matching:** Connect existing WooCommerce products to Square catalog items in a few clicks.
+-   **Variations Support:** Manage every Square product variation, including images, with no duplicates.
 -   **Square Image Import:** Keep Square product images organized and clean.
--   **Bulk Export to Square:** Move your entire WooCommerce catalog into Square easily.
 -   **Square Category Import:** Mirror your Square category structure in WooCommerce for easy navigation.
--   **Square Customer Sync & Role Mapping:** Sync Square customer groups to WordPress roles and offer tailored experiences.
--   **Auto Square Customer Creation:**	Automatically create Square or WooCommerce customers.
+-   **Bulk Export to Square:** Move your entire WooCommerce catalog into Square in one go.
+-   **Square Modifiers:** Map your Square product modifiers onto WooCommerce orders.
+-   **Square Local Pickup Mapping:** Map Square's local pickup fulfillment to WooCommerce.
+-   **Customer Sync & Role Mapping:** Sync Square customer groups to WordPress roles for tailored discounts and memberships.
+-   **Auto Customer Creation:** Automatically create customers in Square or WooCommerce.
 -   **Square Loyalty Integration:** Let customers earn and redeem Square loyalty points seamlessly.
 
 
@@ -108,6 +109,9 @@ We provide dedicated customer support for any Square integration questions or is
 4-Square Order and Transaction Sync
 
 == Changelog ==
+= 6.1.2 =
+* Fixed Square connection failing on sites installed in a subdirectory (e.g. example.com/wordpress), where the OAuth callback returned a 404.
+
 = 6.1.1 =
 * Confirmed compatibility with WordPress 7.0.
 
