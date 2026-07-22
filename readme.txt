@@ -2,24 +2,24 @@
 === Square Sync for WooCommerce | Comprehensive Data Sync Between Square and WooCommerce ===
 Contributors: pixeldevsau, squarewoosync
 Tags: square, square sync, woocommerce square, square payments, square inventory
-Requires at least: 5.4
+Requires at least: 6.1
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 6.1.2
+Stable tag: 7.0.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Square sync for WooCommerce — connect your Square POS to sync Square products, inventory, orders, customers and more  with WooCommerce in real-time.
+Square sync for WooCommerce — connect your Square POS to sync Square products, inventory, orders, customers and more with WooCommerce.
 
 == Description ==
-Square Sync for WooCommerce makes connecting your Square POS with WooCommerce effortless. Automatically sync Square products, Square inventory, Square orders, and Square customer data directly to your WooCommerce store. No more manual updates or inventory mismatches between Square and WooCommerce. Accept Square payments including Cash App Pay, Google Pay, Apple Pay, Afterpay, and credit cards — and keep your Square and WooCommerce stores running in perfect sync with real-time Square updates available in the Pro version.
+Square Sync for WooCommerce makes connecting your Square POS with WooCommerce effortless. Automatically sync Square products, Square inventory, Square orders, and Square customer data directly to your WooCommerce store. No more manual updates or inventory mismatches between Square and WooCommerce. Accept Square payments including Cash App Pay, Google Pay, Apple Pay, and credit cards — and keep your Square and WooCommerce stores running in perfect sync with real-time Square updates available in the Pro version.
 
 ### Pro Plugin Demo:
 https://www.youtube.com/watch?v=Ja_6UBHnDXk
 
 ## Why Choose Square Sync for Your Square to WooCommerce Integration?
 
-- **Square Payment Methods:** Easily accept Square payments including Cash App Pay, Google Pay, Apple Pay, Afterpay, and credit cards at checkout.
+- **Square Payment Methods:** Easily accept Square payments including Cash App Pay, Google Pay, Apple Pay, and credit cards at checkout.
 -   **Square Product Management:** Import and sync Square products directly to WooCommerce with one click.
 -   **Square Inventory & Order Sync:** Keep Square inventory accurate and Square orders in sync — in real-time.
 -   **Square Customer Sync:** Sync Square customer groups and map roles for special discounts, memberships, and Square loyalty rewards.
@@ -27,7 +27,7 @@ https://www.youtube.com/watch?v=Ja_6UBHnDXk
 
 ## Free Features:
 
--   **Square Payments:** Accept Square payments via Cash App Pay, Google Pay, Apple Pay, Afterpay / Clearpay and credit cards.
+-   **Square Payments:** Accept Square payments via Cash App Pay, Google Pay, Apple Pay and credit cards.
 -   **Block & Classic Checkout:** Fully compatible with both the WooCommerce checkout blocks and the classic checkout.
 -   **WooCommerce Subscriptions:** Process recurring Square payments with WooCommerce Subscriptions.
 -   **Square Product Import:** Bring your Square catalog into WooCommerce — no manual entry.
@@ -53,6 +53,9 @@ https://www.youtube.com/watch?v=Ja_6UBHnDXk
 -   **Bulk Export to Square:** Move your entire WooCommerce catalog into Square in one go.
 -   **Square Modifiers:** Map your Square product modifiers onto WooCommerce orders.
 -   **Square Local Pickup Mapping:** Map Square's local pickup fulfillment to WooCommerce.
+-   **Afterpay / Clearpay:** Offer buy-now-pay-later at checkout.
+-   **Square Gift Cards:** Sell digital Square gift cards in your store and let customers redeem them at checkout.
+-   **Coupons / Discount Codes Sync (Beta):** Two-way coupon code sync built on Square's Discount Codes API — WooCommerce coupons become Square discount codes redeemable at Square POS and Square Online, Square codes import as WooCommerce coupons, usage limits are shared across channels, and every code gets a POS-scannable QR image.
 -   **Customer Sync & Role Mapping:** Sync Square customer groups to WordPress roles for tailored discounts and memberships.
 -   **Auto Customer Creation:** Automatically create customers in Square or WooCommerce.
 -   **Square Loyalty Integration:** Let customers earn and redeem Square loyalty points seamlessly.
@@ -103,12 +106,25 @@ We provide dedicated customer support for any Square integration questions or is
 
 == Screenshots ==
 
-1-Square Sync Dashboard
-2-Square Inventory Import
-3-Square Dynamic Data Import
-4-Square Order and Transaction Sync
+1. Store sync dashboard — sync activity, background queue status, and quick actions at a glance
+2. Square products catalog — browse, search, and import your Square inventory into WooCommerce
+3. Dynamic data import — choose exactly which Square fields to sync, in batches that suit your server
+4. Order and transaction sync — record WooCommerce orders in Square automatically
+5. Customers — match and import Square customers into WordPress
+6. Background jobs queue — watch imports and syncs process with live progress
+7. Settings — granular control over what syncs and how
+8. Tools — maintenance utilities and diagnostics, from bulk matching to debug logs
 
 == Changelog ==
+= 7.0.0 =
+* Completely redesigned admin app: modern interface, dark mode, command palette, and faster navigation
+* Rebuilt core on our latest sync engine: product and customer imports now run in the background with live progress and a new queue monitor
+* Improved Square payments at checkout, including saved cards support
+* Declared compatibility with WooCommerce High-Performance Order Storage (HPOS)
+* Improved onboarding wizard, tools, and diagnostics
+* Afterpay / Clearpay is now part of SquareSync Pro
+* Now requires WordPress 6.1+ and PHP 7.4+
+
 = 6.1.2 =
 * Fixed Square connection failing on sites installed in a subdirectory (e.g. example.com/wordpress), where the OAuth callback returned a 404.
 

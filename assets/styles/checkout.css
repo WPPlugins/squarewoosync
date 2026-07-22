@@ -1,69 +1,87 @@
-/* SWS wallet container - hidden by default, shown only when wallets are available */
-.sws-legacy-wallets {
+/* Square wallet container - hidden by default, shown only when wallets are available */
+.square-wallets-container {
   display: none;
+  gap: 1rem;
   margin-bottom: 1rem;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 /* Show container when it has active wallet buttons */
-.sws-legacy-wallets.has-wallets {
-  display: block;
+.square-wallets-container.has-wallets {
+  display: flex;
 }
 
 /* Individual wallet button containers */
-.sws-legacy-wallets > div {
+.square-wallets-container > div {
   display: none;
-  height: 40px;
-  margin: 0 0 1em 0;
 }
 
 /* Show only wallet buttons that are successfully initialized */
-.sws-legacy-wallets > div.wallet-active {
+.square-wallets-container > div.wallet-active {
   display: block;
 }
 
-#sws-applepay-legacy {
+#apple-pay-button {
   height: 40px;
-  display: none;
+  width: 240px;
+  display: none; /* Hidden by default */
   -webkit-appearance: -apple-pay-button;
   -apple-pay-button-type: plain;
   -apple-pay-button-style: black;
 }
 
-#sws-applepay-legacy.wallet-active {
+#apple-pay-button.wallet-active {
   display: inline-block;
 }
-
-#sws-gpay-legacy {
-  display: none;
-}
-
-#sws-gpay-legacy.wallet-active {
-  display: block;
-}
-
-#sws-afterpay-legacy {
-  display: none;
-}
-
-#sws-afterpay-legacy.wallet-active {
-  display: block;
-}
-
-#sws-cashapp-legacy {
-  display: none;
-}
-
-#sws-cashapp-legacy.wallet-active {
-  display: block;
-}
-
 .sq-card-iframe-container {
   height: auto !important;
 }
+.sq-card-iframe-container iframe {
+}
+
+#afterpay-button {
+  min-width: 240px;
+  display: none; /* Hidden by default */
+}
+
+#afterpay-button.wallet-active {
+  display: block;
+}
+
+#google-pay-button {
+  display: none; /* Hidden by default */
+}
+
+#google-pay-button.wallet-active {
+  display: block;
+}
+
+/*
+ * Pin the Google Pay button and its logo iframe to 40px.
+ *
+ * Diagnosed by comparing this checkout against a working (non-Elementor) one
+ * in the same browser: Google's iframe declares `height: 100%`, which resolves
+ * to 40px on the working site but collapses to 12px here, so only a sliver of
+ * the logo showed. Forcing the iframe to 40px restores the logo, and the
+ * button's UA line-height/padding then left empty space above it — zeroing
+ * those and pinning the button to 40px closes the gap. vertical-align: top
+ * removes the inline baseline gap under the iframe. Scoped to #google-pay-button.
+ */
+#google-pay-button #gpay-button-online-api-id {
+  height: 40px !important;
+  min-height: 40px !important;
+  line-height: 0 !important;
+  padding: 0 !important;
+}
+#google-pay-button .gpay-card-info-iframe {
+  height: 40px !important;
+  vertical-align: top !important;
+}
 
 /* Ensure proper spacing only when wallet buttons are visible */
-.sws-legacy-wallets:empty,
-.sws-legacy-wallets:not(.has-wallets) {
+.square-wallets-container:empty,
+.square-wallets-container:not(.has-wallets) {
   display: none !important;
   margin: 0 !important;
 }

@@ -10,7 +10,6 @@ use WP_REST_Request;
 use WP_REST_Response;
 use WP_Error;
 
-
 if (!defined('ABSPATH')) {
   exit; // Exit if accessed directly
 }
@@ -101,31 +100,6 @@ class CustomersController extends RESTController
 
     register_rest_route(
       $this->namespace,
-      '/' . $this->base . '/role-mappings',
-      [
-        [
-          'methods'             => WP_REST_Server::READABLE,
-          'callback'            => [$this, 'get_role_mappings'],
-          'permission_callback' => [$this, 'check_permission'],
-        ],
-        [
-          'methods'             => WP_REST_Server::CREATABLE,
-          'callback'            => [$this, 'set_role_mappings'],
-          'permission_callback' => [$this, 'check_permission'],
-          'args'                => [
-            'roleMappings' => [
-              'required' => true,
-              'validate_callback' => function ($param, $request, $key) {
-                return is_array($param);
-              }
-            ],
-          ],
-        ],
-      ]
-    );
-
-    register_rest_route(
-      $this->namespace,
       '/' . $this->base . '/import',
       [
         'methods'             => WP_REST_Server::CREATABLE,
@@ -146,6 +120,16 @@ class CustomersController extends RESTController
 
     register_rest_route(
       $this->namespace,
+      '/' . $this->base . '/import/clear',
+      [
+        'methods'             => WP_REST_Server::CREATABLE,
+        'callback'            => [$this, 'clear_import_progress'],
+        'permission_callback' => [$this, 'check_permission'],
+      ]
+    );
+
+    register_rest_route(
+      $this->namespace,
       '/' . $this->base . '/import/stop',
       [
         'methods'             => WP_REST_Server::CREATABLE,
@@ -153,8 +137,94 @@ class CustomersController extends RESTController
         'permission_callback' => [$this, 'check_permission'],
       ]
     );
+
+    register_rest_route(
+      $this->namespace,
+      '/' . $this->base . '/reset',
+      [
+        'methods'             => WP_REST_Server::CREATABLE,
+        'callback'            => [$this, 'reset_customer_state'],
+        'permission_callback' => [$this, 'check_permission'],
+      ]
+    );
+
+    register_rest_route(
+      $this->namespace,
+      '/' . $this->base . '/fetch/status',
+      [
+        'methods'             => WP_REST_Server::READABLE,
+        'callback'            => [$this, 'get_fetch_status_endpoint'],
+        'permission_callback' => [$this, 'check_permission'],
+      ]
+    );
   }
 
+  /**
+   * Customer import progress is stored in its own, NON-autoloaded option so the
+   * per-item results don't bloat the autoloaded `square-woo-sync_settings`
+   * option (which is loaded on every request). All readers/writers must go
+   * through these helpers.
+   */
+  const IMPORT_OPTION = 'sws_customer_import_state';
+
+  /** Maximum number of per-item result rows retained for the UI. */
+  const IMPORT_RESULTS_CAP = 500;
+
+  /**
+   * Default import-state shape.
+   *
+   * @return array
+   */
+  public static function default_import_state(): array
+  {
+    return [
+      'isImporting' => false,
+      'progress'    => [
+        'total'     => 0,
+        'processed' => 0,
+        'imported'  => 0,
+        'failed'    => 0,
+        'results'   => [],
+        'finished'  => false,
+        'error'     => '',
+      ],
+    ];
+  }
+
+  /**
+   * Read the current import state (non-autoloaded option).
+   *
+   * @return array
+   */
+  public static function get_import_state(): array
+  {
+    $state = get_option(self::IMPORT_OPTION, null);
+    if (!is_array($state)) {
+      return self::default_import_state();
+    }
+    if (!isset($state['progress']) || !is_array($state['progress'])) {
+      $state['progress'] = self::default_import_state()['progress'];
+    }
+    return $state;
+  }
+
+  /**
+   * Persist import state without autoloading it.
+   *
+   * @param array $state
+   * @return void
+   */
+  public static function save_import_state(array $state): void
+  {
+    // Cap the retained results so the option can't grow without bound.
+    if (isset($state['progress']['results']) && is_array($state['progress']['results'])) {
+      $count = count($state['progress']['results']);
+      if ($count > self::IMPORT_RESULTS_CAP) {
+        $state['progress']['results'] = array_slice($state['progress']['results'], -self::IMPORT_RESULTS_CAP);
+      }
+    }
+    update_option(self::IMPORT_OPTION, $state, false);
+  }
 
   /**************************************************************************
    * 2) import_customers (POST)
@@ -180,38 +250,37 @@ class CustomersController extends RESTController
 
     $total = count($ids);
 
-    // Mark as importing in plugin settings
-    $settings = get_option('square-woo-sync_settings', []);
-    if (!isset($settings['customersImport'])) {
-      $settings['customersImport'] = [];
-    }
+    // Mark as importing in the dedicated (non-autoloaded) import-state option
+    $state = self::get_import_state();
 
     // If already importing, return error
-    if (!empty($settings['customersImport']['isImporting'])) {
+    if (!empty($state['isImporting'])) {
       return new WP_REST_Response([
         'error'   => 'An import is already in progress.',
         'message' => 'Wait for it to complete or stop it first.'
       ], 409);
     }
 
-    $settings['customersImport']['isImporting'] = true;
-    $settings['customersImport']['progress'] = [
+    $state['isImporting'] = true;
+    $state['progress'] = [
       'total'     => $total,
       'processed' => 0,
+      'imported'  => 0,
+      'failed'    => 0,
       'results'   => [],
       'started'   => current_time('mysql'),
       'finished'  => false,
       'error'     => ''
     ];
-    update_option('square-woo-sync_settings', $settings);
+    self::save_import_state($state);
 
     // If no IDs => we do nothing, but mark progress as done
     if ($total === 0) {
-      $settings['customersImport']['isImporting'] = false;
-      $settings['customersImport']['progress']['processed'] = 0;
-      $settings['customersImport']['progress']['finished']  = true;
-      $settings['customersImport']['progress']['error']     = 'No IDs provided; import ended.';
-      update_option('square-woo-sync_settings', $settings);
+      $state['isImporting'] = false;
+      $state['progress']['processed'] = 0;
+      $state['progress']['finished']  = true;
+      $state['progress']['error']     = 'No IDs provided; import ended.';
+      self::save_import_state($state);
 
       return new WP_REST_Response([
         'message' => 'No IDs provided, import ended.',
@@ -222,21 +291,24 @@ class CustomersController extends RESTController
 
     // Break the IDs into chunks
     $chunks = array_chunk($ids, $batchSize);
+    $total_chunks = count($chunks);
+
     foreach ($chunks as $index => $chunk) {
-      // We'll schedule an async action for each chunk
-      $args = [
-        'chunk_ids'   => $chunk,
-        'import_data' => $importData
-      ];
-      // Use the Action Scheduler group: "square_customers_import" 
-      // Make sure you have Action Scheduler or a fallback
-      if (function_exists('as_enqueue_async_action')) {
-        as_enqueue_async_action('sws_import_customers_chunk', $args, 'square_customers_import');
-      } else {
-        // Fallback or error if Action Scheduler isn't present
+      $queued = as_enqueue_async_action(
+        'sws_run_customer_import_chunk',
+        [array_values($chunk), $importData, $index, $total_chunks],
+        'square_customers_import'
+      );
+
+      if (!$queued) {
+        // If we fail to queue, update the error
+        $state = self::get_import_state();
+        $state['progress']['error'] = 'Failed to queue import job';
+        self::save_import_state($state);
+
         return new WP_REST_Response([
-          'error'   => 'Action Scheduler not found.',
-          'message' => 'Cannot schedule chunked import.'
+          'error' => 'Failed to queue import job',
+          'message' => 'Please check your queue configuration'
         ], 500);
       }
     }
@@ -244,62 +316,113 @@ class CustomersController extends RESTController
     return new WP_REST_Response([
       'message' => 'Import scheduled in background',
       'total'   => $total,
-      'batchSize' => $batchSize
+      'batchSize' => $batchSize,
+      'chunks' => $total_chunks
     ], 200);
   }
 
   /**************************************************************************
    * 3) get_import_status (GET)
-   *    Return isImporting + progress => front end can poll
+   *    Return isImporting + progress + queue info => front end can poll
    **************************************************************************/
   public function get_import_status(WP_REST_Request $request)
   {
-    $settings = get_option('square-woo-sync_settings', []);
-    if (!isset($settings['customersImport'])) {
-      $settings['customersImport'] = [];
-    }
+    $state = self::get_import_state();
 
-    $isImporting = !empty($settings['customersImport']['isImporting']) ? true : false;
-    $progress    = $settings['customersImport']['progress'] ?? null;
+    $isImporting = !empty($state['isImporting']);
+    $progress    = $state['progress'] ?? null;
+
+    // Check Action Scheduler for actual job status
+    $queue_depth = 0;
+
+    try {
+      if (function_exists('as_get_scheduled_actions')) {
+        foreach (['sws_run_customer_import_chunk', 'sws_import_customers_chunk'] as $hook) {
+          foreach ([\ActionScheduler_Store::STATUS_PENDING, \ActionScheduler_Store::STATUS_RUNNING] as $status) {
+            $queue_depth += count(as_get_scheduled_actions([
+              'hook'     => $hook,
+              'status'   => $status,
+              'per_page' => -1,
+            ], 'ids'));
+          }
+        }
+      }
+
+      // If no jobs remain but isImporting is still true, mark as finished
+      if ($isImporting && $queue_depth == 0) {
+        if (!isset($progress['finished']) || !$progress['finished']) {
+          $progress['finished'] = true;
+          $progress['finished_at'] = current_time('mysql');
+          $state['isImporting'] = false;
+          $state['progress'] = $progress;
+          self::save_import_state($state);
+          $isImporting = false;
+        }
+      }
+    } catch (\Exception $e) {
+      // Silently continue if there's an error checking queue
+    }
 
     return new WP_REST_Response([
       'isImporting' => $isImporting,
-      'progress'    => $progress
+      'progress'    => $progress,
+      'queue_depth' => $queue_depth,
+      'connection_display' => 'Action Scheduler'
     ], 200);
   }
 
   /**************************************************************************
    * 4) stop_import (POST)
-   *    Cancels any ongoing import. Unschedule pending chunk jobs.
+   *    Cancels any ongoing import. Clears scheduled jobs.
    **************************************************************************/
+  /**
+   * Clear leftover import progress after the user dismisses the import log,
+   * so it stays dismissed across page loads until the next run finishes.
+   * Refused while an import is running so live progress cannot be wiped.
+   */
+  public function clear_import_progress(WP_REST_Request $request)
+  {
+    $state = self::get_import_state();
+
+    if (!empty($state['isImporting'])) {
+      return new WP_REST_Response([
+        'message' => 'An import is currently in progress.',
+        'success' => false
+      ], 200);
+    }
+
+    self::save_import_state(self::default_import_state());
+
+    return new WP_REST_Response(['success' => true], 200);
+  }
+
   public function stop_import(WP_REST_Request $request)
   {
     // Mark isImporting = false
-    $settings = get_option('square-woo-sync_settings', []);
-    if (!isset($settings['customersImport'])) {
-      $settings['customersImport'] = [];
-    }
+    $state = self::get_import_state();
 
-    if (empty($settings['customersImport']['isImporting'])) {
+    if (empty($state['isImporting'])) {
       return new WP_REST_Response([
         'message' => 'No import in progress to stop.',
         'success' => false
       ], 200);
     }
 
-    $settings['customersImport']['isImporting'] = false;
-    if (!isset($settings['customersImport']['progress'])) {
-      $settings['customersImport']['progress'] = [];
-    }
-    $settings['customersImport']['progress']['finished'] = true;
-    $settings['customersImport']['progress']['error']    = 'Stopped by user';
-    $settings['customersImport']['progress']['stopped']  = current_time('mysql');
+    $state['isImporting'] = false;
+    $state['progress']['finished'] = true;
+    $state['progress']['error']    = 'Import stopped by user';
+    $state['progress']['stopped']  = current_time('mysql');
 
-    update_option('square-woo-sync_settings', $settings);
+    self::save_import_state($state);
 
-    // Unschedule all future chunk actions
-    if (function_exists('as_unschedule_all_actions')) {
-      as_unschedule_all_actions('sws_import_customers_chunk', [], 'square_customers_import');
+    // Clear pending customer import actions from Action Scheduler
+    try {
+      if (function_exists('as_unschedule_all_actions')) {
+        as_unschedule_all_actions('sws_run_customer_import_chunk', [], 'square_customers_import');
+        as_unschedule_all_actions('sws_import_customers_chunk', [], 'square_customers_import');
+      }
+    } catch (\Exception $e) {
+      // Continue even if deletion fails
     }
 
     return new WP_REST_Response([
@@ -309,21 +432,65 @@ class CustomersController extends RESTController
   }
 
   /**************************************************************************
-   * 5) The worker function that processes each chunk of IDs.
+   * 5) reset_customer_state (POST)
+   *    Resets both the fetching (isFetching) and importing (isImporting) states
+   *    This is useful when the process gets stuck
+   **************************************************************************/
+  public function reset_customer_state(WP_REST_Request $request)
+  {
+    $settings = get_option('square-woo-sync_settings', []);
+
+    // Reset fetching state (legacy)
+    if (!isset($settings['customers'])) {
+      $settings['customers'] = [];
+    }
+    $settings['customers']['isFetching'] = 0;
+
+    // Drop any legacy import progress that may still live in the autoloaded
+    // settings option (pre-migration) so it stops bloating every page load.
+    unset($settings['customersImport']);
+
+    update_option('square-woo-sync_settings', $settings);
+
+    // Reset import state (dedicated non-autoloaded option)
+    $state = self::default_import_state();
+    $state['progress']['finished'] = true;
+    $state['progress']['error'] = 'Reset by user';
+    self::save_import_state($state);
+
+    // Clear new fetch status
+    $this->clear_fetch_status();
+
+    // Clear pending customer fetch and import actions from Action Scheduler
+    try {
+      if (function_exists('as_unschedule_all_actions')) {
+        as_unschedule_all_actions('sws_run_customer_import_chunk', [], 'square_customers_import');
+        as_unschedule_all_actions('sws_run_customer_fetch', [], 'square_customers_import');
+        as_unschedule_all_actions('sws_import_customers_chunk', [], 'square_customers_import');
+      }
+    } catch (\Exception $e) {
+      // Continue even if deletion fails
+    }
+
+    return new WP_REST_Response([
+      'message' => 'Customer state reset successfully',
+      'success' => true
+    ], 200);
+  }
+
+  /**************************************************************************
+   * 6) The worker function that processes each chunk of IDs.
    *    We'll define a static method or public method. You must 
    *    hook it to 'sws_import_customers_chunk' in your plugin or theme.
    **************************************************************************/
   public static function process_customers_chunk($chunk_ids, $import_data)
   {
-    // This is called by Action Scheduler. 
+    // This is called by Action Scheduler.
     // We'll update the progress, then call your existing logic
     // e.g. process_customers() for each ID or batch them. Up to you.
 
-    $settings = get_option('square-woo-sync_settings', []);
-    if (!isset($settings['customersImport'])) {
-      $settings['customersImport'] = [];
-    }
-    if (empty($settings['customersImport']['isImporting'])) {
+    $state = self::get_import_state();
+    if (empty($state['isImporting'])) {
       // The import was probably stopped or not started
       return;
     }
@@ -345,7 +512,7 @@ class CustomersController extends RESTController
 
       // For each success, add a log entry: "Synced user: X"
       foreach ($successNames as $name) {
-        $settings['customersImport']['progress']['results'][] = [
+        $state['progress']['results'][] = [
           'status'  => 'SUCCESS',
           'message' => "Synced user: $name"
         ];
@@ -361,31 +528,27 @@ class CustomersController extends RESTController
         } else {
           $errorMessage = 'Unknown error.';
         }
-        $settings['customersImport']['progress']['results'][] = [
+        $state['progress']['results'][] = [
           'status'  => 'FAILED',
           'message' => "Failed to sync user: $errorMessage"
         ];
       }
 
       // Increment 'processed' count
-      if (!isset($settings['customersImport']['progress']['processed'])) {
-        $settings['customersImport']['progress']['processed'] = 0;
-      }
-      $settings['customersImport']['progress']['processed']++;
+      $state['progress']['processed'] = ($state['progress']['processed'] ?? 0) + 1;
 
       // Save after each ID
-      update_option('square-woo-sync_settings', $settings);
+      self::save_import_state($state);
     }
 
-    // If we have processed everything, we might check if we should set finished=true.
-    // A simpler approach is: when all chunk actions are done, the final chunk might check if processed >= total
-    $processed = $settings['customersImport']['progress']['processed'] ?? 0;
-    $total     = $settings['customersImport']['progress']['total']     ?? 0;
+    // If we have processed everything, mark finished.
+    $processed = $state['progress']['processed'] ?? 0;
+    $total     = $state['progress']['total']     ?? 0;
     if ($processed >= $total) {
-      $settings['customersImport']['isImporting'] = false;
-      $settings['customersImport']['progress']['finished']   = true;
-      $settings['customersImport']['progress']['finished_at'] = current_time('mysql');
-      update_option('square-woo-sync_settings', $settings);
+      $state['isImporting'] = false;
+      $state['progress']['finished']   = true;
+      $state['progress']['finished_at'] = current_time('mysql');
+      self::save_import_state($state);
     }
   }
 
@@ -399,14 +562,14 @@ class CustomersController extends RESTController
     }
 
 
-    return new WP_REST_Response(['success' => true, 'message' => esc_html__('Customers processed', 'squarewoosync-pro'), 'data' => $this->process_customers($ids, $import_data)], 200);
+    return new WP_REST_Response(['success' => true, 'message' => esc_html__('Customers processed', 'squarewoosync'), 'data' => $this->process_customers($ids, $import_data)], 200);
   }
 
   /**
    * Our existing process_customers method (unchanged).
    * Called by the chunk worker for each item or chunk.
    */
-  public function process_customers(array $ids, array $import_data)
+  public function process_customers(array $ids, array $import_data, bool $run_match = true)
   {
     global $wpdb;
 
@@ -414,50 +577,59 @@ class CustomersController extends RESTController
       return new WP_Error('invalid_ids', 'Invalid or missing IDs parameter');
     }
 
-    // Possibly do your existing "match_customers" logic:
-    $request = new WP_REST_Request();
-    if (isset($import_data) && !empty($import_data['setRole'])) {
-      $request->set_param('setrole', 'true');
+    // Match WordPress users to Square customers. This scans the entire user
+    // base, so it must run only ONCE per import (the caller passes false for
+    // every chunk except the first), not once per chunk.
+    if ($run_match) {
+      $this->match_customers(new WP_REST_Request());
     }
-    $this->match_customers($request);
 
     $table_name = $wpdb->prefix . 'square_woo_customers';
     $new_square_customers = [];
     $errors = [];
 
     // Import Square Customers logic
-    if (
-      isset($import_data) && (
-        !empty($import_data['squareToWoo']) ||
-        !empty($import_data['wooToSquare']) ||
-        !empty($import_data['sync'])
-      )
-    ) {
+    if (!empty($import_data['squareToWoo'])) {
       foreach ($ids as $id) {
         $orig = $wpdb->get_row(
           $wpdb->prepare(
-            "SELECT email FROM {$table_name} WHERE id = %d",
+            "SELECT email, phone FROM {$table_name} WHERE id = %d",
             $id
           ),
           ARRAY_A
         );
-        if (! $orig || empty($orig['email'])) {
+        // Skip customers without any contact info (email or phone)
+        if (! $orig || (empty($orig['email']) && empty($orig['phone']))) {
           continue;
         }
-        $lower_email = strtolower($orig['email']);
 
-        // 2) Fetch just id + has_loyalty for *all* rows with that email
-        $rows = $wpdb->get_results(
-          $wpdb->prepare(
-            "SELECT id, has_loyalty 
-                   FROM {$table_name} 
-                  WHERE LOWER(email) = %s",
-            $lower_email
-          ),
-          ARRAY_A
-        );
+        // 2) Fetch just id + has_loyalty for *all* rows with matching email or phone
+        $rows = [];
+        if (!empty($orig['email'])) {
+          $lower_email = strtolower($orig['email']);
+          $rows = $wpdb->get_results(
+            $wpdb->prepare(
+              "SELECT id, has_loyalty
+                     FROM {$table_name}
+                    WHERE LOWER(email) = %s",
+              $lower_email
+            ),
+            ARRAY_A
+          );
+        } elseif (!empty($orig['phone'])) {
+          // For phone-only customers, match by phone
+          $rows = $wpdb->get_results(
+            $wpdb->prepare(
+              "SELECT id, has_loyalty
+                     FROM {$table_name}
+                    WHERE phone = %s",
+              $orig['phone']
+            ),
+            ARRAY_A
+          );
+        }
 
-        // 3) If any row has_loyalty = 1, but it’s *not* this $id, skip it
+        // 3) If any row has_loyalty = 1, but it's *not* this $id, skip it
         $loyaltyId = null;
         foreach ($rows as $r) {
           if ((int) $r['has_loyalty'] === 1) {
@@ -483,28 +655,12 @@ class CustomersController extends RESTController
           continue;
         }
 
-        if ($customer !== null) {
-          if ($customer['source'] === 'Square' && !empty($import_data['squareToWoo'])) {
-            $result = $this->create_wordpress_user($customer, $import_data);
-            if (is_wp_error($result)) {
-              $errors[] = $result;
-            } else {
-              $new_square_customers[] = $result;
-            }
-          } elseif ($customer['source'] === 'Woo' && !empty($import_data['wooToSquare'])) {
-            $result = $this->create_square_user($customer, $import_data);
-            if (is_wp_error($result)) {
-              $errors[] = $result;
-            } else {
-              $new_square_customers[] = $result;
-            }
-          } elseif ($customer['source'] === 'Both' && !empty($import_data['sync'])) {
-            $result = $this->sync_user($customer, $import_data);
-            if (is_wp_error($result)) {
-              $errors[] = $result;
-            } else {
-              $new_square_customers[] = $result;
-            }
+        if ($customer !== null && $customer['source'] === 'Square') {
+          $result = $this->create_wordpress_user($customer, $import_data);
+          if (is_wp_error($result)) {
+            $errors[] = $result;
+          } else {
+            $new_square_customers[] = $result;
           }
         }
       }
@@ -517,317 +673,44 @@ class CustomersController extends RESTController
     ];
   }
 
-  private function sync_user(array $customer, array $import_data)
-  {
-
-    if ($import_data['source'] === 'WooCommerce') {
-      return $this->update_square_user($customer, $import_data);
-    }
-
-    if ($import_data['source'] === 'Square') {
-      return $this->update_woo_user($customer, $import_data);
-    }
-
-    return [];
-  }
-
-  private function update_woo_user(array $customer, array $import_data)
-  {
-    try {
-      // Retrieve the Square customer ID from the customer data
-      $square_customer_id = $customer['square_customer_id'];
-
-      $squareHelper = new SquareHelper();
-      $response = $squareHelper->square_api_request('/customers/' . $square_customer_id, 'GET');
-
-      if (!$response['success']) {
-        throw new \Exception('Failed to retrieve Square customer');
-      }
-
-      $square_customer = $response['data']['customer'];
-
-      // Find the WordPress user by the Square customer ID
-      $user_query = new \WP_User_Query([
-        'meta_key' => 'square_customer_id',
-        'meta_value' => $square_customer_id,
-        'number' => 1,
-      ]);
-
-      $users = $user_query->get_results();
-
-      if (empty($users)) {
-        return new WP_Error('sync_user', 'Unable to find WordPress user with Square customer ID: ' . $square_customer_id);
-      }
-
-      $user = $users[0];
-      $user_id = $user->ID;
-
-      // Update user meta with Square customer data
-      update_user_meta($user_id, 'first_name', $square_customer['given_name'] ?? '');
-      update_user_meta($user_id, 'last_name', $square_customer['family_name'] ?? '');
-      update_user_meta($user_id, 'billing_first_name', $square_customer['given_name'] ?? '');
-      update_user_meta($user_id, 'billing_last_name', $square_customer['family_name'] ?? '');
-      update_user_meta($user_id, 'billing_phone', $square_customer['phone_number'] ?? '');
-
-      $address = $square_customer['address'] ?? [];
-      update_user_meta($user_id, 'billing_address_1', $address['address_line_1'] ?? '');
-      update_user_meta($user_id, 'billing_address_2', $address['address_line_2'] ?? '');
-      update_user_meta($user_id, 'billing_city', $address['locality'] ?? '');
-      update_user_meta($user_id, 'billing_postcode', $address['postal_code'] ?? '');
-      update_user_meta($user_id, 'billing_country', $address['country'] ?? '');
-      update_user_meta($user_id, 'billing_state', $address['administrative_district_level_1'] ?? '');
-
-      // Get current roles to ensure we don't remove administrator roles
-      $current_roles = $user->roles;
-
-      // Set user roles
-      $group_ids = array_map('trim', $square_customer['group_ids'] ?? []);
-      $settings = get_option('square-woo-sync_settings', []);
-
-      $primary_role = 'customer';
-      $additional_roles = [];
-
-      if (isset($import_data) && $import_data['setRole'] === true) {
-        $role_mappings = $settings['customers']['roleMappings'] ?? [];
-        $mapped_roles = [];
-        foreach ($group_ids as $group_id) {
-          foreach ($role_mappings as $role => $mapping) {
-            if (isset($mapping['groupId']) && $mapping['groupId'] === $group_id) {
-              $mapped_roles[$role] = $mapping['priority'] ?? PHP_INT_MAX;
-            }
-          }
-        }
-
-        if (!empty($mapped_roles)) {
-          asort($mapped_roles); // Sort roles by priority, ascending
-          $primary_role = key($mapped_roles); // The role with the lowest priority
-          $additional_roles = array_keys(array_slice($mapped_roles, 1)); // Any additional roles
-        }
-      }
-
-      if (!in_array('administrator', $current_roles)) {
-        wp_update_user([
-          'ID' => $user_id,
-          'role' => $primary_role,
-        ]);
-      }
-
-      // Add additional roles
-      $user = new \WP_User($user_id);
-      foreach ($additional_roles as $additional_role) {
-        $user->add_role($additional_role);
-      }
-
-      // Ensure administrator role is not removed
-      if (in_array('administrator', $current_roles) && !in_array('administrator', $user->roles)) {
-        $user->add_role('administrator');
-      }
-
-      return $square_customer['given_name'] ?? $customer['first_name'];
-    } catch (\Exception $e) {
-      return new WP_Error('update_woo_user_error', $e->getMessage());
-    }
-  }
-
-
-  private function update_square_user(array $customer, array $import_data)
-  {
-    try {
-      $user = get_user_by('email', $customer['email']);
-
-      if (!$user) {
-        return new WP_Error('sync_user', 'Unable to find user with email: ' . $customer['email']);
-      }
-
-      $user_id = $user->ID;
-      $first_name = get_user_meta($user_id, 'first_name', true);
-      $last_name = get_user_meta($user_id, 'last_name', true);
-      $billing_first_name = get_user_meta($user_id, 'billing_first_name', true);
-      $billing_last_name = get_user_meta($user_id, 'billing_last_name', true);
-      $billing_phone = get_user_meta($user_id, 'billing_phone', true);
-      $billing_address_1 = get_user_meta($user_id, 'billing_address_1', true);
-      $billing_address_2 = get_user_meta($user_id, 'billing_address_2', true);
-      $billing_city = get_user_meta($user_id, 'billing_city', true);
-      $billing_postcode = get_user_meta($user_id, 'billing_postcode', true);
-      $billing_country = get_user_meta($user_id, 'billing_country', true);
-      $billing_state = get_user_meta($user_id, 'billing_state', true);
-      $roles = $user->roles;
-
-      // Use billing first name and last name if first name and last name are not set
-      $display_first_name = !empty($first_name) ? $first_name : $billing_first_name;
-      $display_last_name = !empty($last_name) ? $last_name : $billing_last_name;
-
-      // Get role mappings from settings
-      $settings = get_option('square-woo-sync_settings', []);
-      $role_mappings = $settings['customers']['roleMappings'] ?? [];
-
-      // Determine group IDs based on user's roles
-      $group_ids = [];
-      foreach ($roles as $current_role) {
-        foreach ($role_mappings as $role => $mapping) {
-          if ($current_role === $role && isset($mapping['groupId'])) {
-            $group_ids[] = sanitize_text_field($mapping['groupId']);
-          }
-        }
-      }
-      // Ensure group IDs are unique and not empty
-      $group_ids = array_filter(array_unique($group_ids), function ($value) {
-        return !empty($value) && $value !== 'N/A';
-      });
-
-      // Prepare payload for updating Square customer
-      $payload = [];
-      if (!empty($display_first_name)) $payload['given_name'] = $display_first_name;
-      if (!empty($display_last_name)) $payload['family_name'] = $display_last_name;
-      if (!empty($billing_phone)) $payload['phone_number'] = $billing_phone;
-
-      $address = [];
-      if (!empty($billing_address_1)) $address['address_line_1'] = $billing_address_1;
-      if (!empty($billing_address_2)) $address['address_line_2'] = $billing_address_2;
-      if (!empty($billing_city)) $address['locality'] = $billing_city;
-      if (!empty($billing_postcode)) $address['postal_code'] = $billing_postcode;
-      if (!empty($billing_country)) $address['country'] = $billing_country;
-      if (!empty($billing_state)) $address['administrative_district_level_1'] = $billing_state;
-
-      if (!empty($address)) $payload['address'] = $address;
-
-      // Check if there is at least one field to update
-      if (empty($payload)) {
-        return new WP_Error('square_api_error', 'At least one field must be set to update a customer.');
-      }
-
-      $squareHelper = new SquareHelper();
-
-      // Retrieve the Square customer ID from your user meta or elsewhere
-      $square_customer_id = get_user_meta($user_id, 'square_customer_id', true);
-
-      if (!$square_customer_id) {
-        return new WP_Error('square_customer_id_missing', 'Square customer ID is missing for user.');
-      }
-
-      $response = $squareHelper->square_api_request('/customers/' . $square_customer_id, 'PUT', $payload);
-
-      if (!$response['success']) {
-        // Handle specific error response from Square API
-        if (isset($response['data']['errors']) && is_array($response['data']['errors'])) {
-          foreach ($response['data']['errors'] as $error) {
-            if ($error['code'] === 'BAD_REQUEST' && $error['detail'] === 'At least one field must be set to update a customer.') {
-              return new WP_Error('square_api_error', 'At least one field must be set to update a customer.');
-            }
-          }
-        }
-        throw new \Exception('Failed to update Square customer');
-      }
-
-      // Add customer to groups
-      foreach ($group_ids as $group_id) {
-        $group_response = $squareHelper->square_api_request('/customers/' . $square_customer_id . '/groups/' . $group_id, 'PUT');
-        if (!$group_response['success']) {
-          throw new \Exception('Failed to add Square customer to group');
-        }
-      }
-
-      return $display_first_name; // Return display_first_name if success
-    } catch (\Exception $e) {
-      return new WP_Error('square_api_error', $e->getMessage());
-    }
-  }
-
-  private function create_square_user(array $customer, array $import_data)
-  {
-    try {
-      if (!isset($customer['email'])) {
-        return new WP_Error('invalid_data', 'Email is required');
-      }
-
-      $email = sanitize_email($customer['email']);
-      $first_name = isset($customer['first_name']) ? sanitize_text_field($customer['first_name']) : '';
-      $last_name = isset($customer['last_name']) ? sanitize_text_field($customer['last_name']) : '';
-      $group_ids = isset($customer['group_ids']) ? explode(',', sanitize_text_field($customer['group_ids'])) : [];
-
-      // Generate a unique idempotency key
-      $idempotency_key = uniqid('square_', true);
-
-      $payload = [
-        'idempotency_key' => $idempotency_key,
-        'email_address' => $email,
-        'given_name' => $first_name,
-        'family_name' => $last_name
-      ];
-
-      // Retrieve WordPress user by email
-      $user = get_user_by('email', $email);
-      if ($user) {
-        $current_roles = $user->roles;
-      } else {
-        $current_roles = [];
-      }
-
-      // Get role mappings from settings
-      $settings = get_option('square-woo-sync_settings', []);
-      $role_mappings = $settings['customers']['roleMappings'] ?? [];
-
-      // Determine group IDs based on user's roles
-      foreach ($current_roles as $current_role) {
-        foreach ($role_mappings as $role => $mapping) {
-          if ($current_role === $role && isset($mapping['groupId'])) {
-            $group_ids[] = sanitize_text_field($mapping['groupId']);
-          }
-        }
-      }
-
-      // Ensure group IDs are unique and not empty
-      $group_ids = array_filter(array_unique($group_ids), function ($value) {
-        return !empty($value) && $value !== 'N/A';
-      });
-
-
-      $squareHelper = new SquareHelper();
-      $response = $squareHelper->square_api_request('/customers', 'POST', $payload);
-
-      if (!$response['success']) {
-        return new WP_Error('square_api_error', 'Failed to create Square customer');
-      }
-
-
-      $square_customer_id = $response['data']['customer']['id'];
-
-      // Add customer to groups
-      foreach ($group_ids as $group_id) {
-        $group_response = $squareHelper->square_api_request('/customers/' . $square_customer_id . '/groups/' . $group_id, 'PUT');
-        if (!$group_response['success']) {
-          return new WP_Error('square_api_group_error', 'Failed to add Square customer to group');
-        }
-      }
-
-      update_user_meta($user->ID, 'square_customer_id', $square_customer_id);
-
-
-      return $first_name;
-    } catch (\Exception $e) {
-      error_log('Error in create_square_user: ' . $e->getMessage());
-      return new WP_Error('rest_create_square_user', esc_html($e->getMessage()));
-    }
-  }
-
-
-
   private function create_wordpress_user(array $customer, array $import_data)
   {
     try {
       global $wpdb;
 
-      if (!isset($customer['email']) || !isset($customer['first_name'])) {
-        return new WP_Error('invalid_data', 'email or name doesn\'t exist');
-      }
-
-      $email = sanitize_email($customer['email']);
-      $name = sanitize_user(sanitize_text_field($customer['first_name']));
-      $group_ids = array_map('trim', explode(',', sanitize_text_field($customer['group_ids'])));
+      $email = !empty($customer['email']) ? sanitize_email($customer['email']) : null;
+      $phone = !empty($customer['phone']) ? sanitize_text_field($customer['phone']) : null;
+      $name = sanitize_user(sanitize_text_field($customer['first_name'] ?? ''));
       $square_id = sanitize_text_field($customer['square_customer_id']);
 
-      if (email_exists($email)) {
-        return new WP_Error('existing_user', 'A user with email: ' . $email . ' already exists');
+      // Try to find existing user by email first, then by phone
+      $existing_user = null;
+      if (!empty($email) && email_exists($email)) {
+        $existing_user = get_user_by('email', $email);
+      }
+
+      // If no email match, try phone matching
+      if (!$existing_user && !empty($phone)) {
+        $existing_user = $this->find_woo_user_by_phone($phone);
+      }
+
+      // If user exists, just link them and return
+      if ($existing_user) {
+        update_user_meta($existing_user->ID, 'square_customer_id', $square_id);
+        if (!empty($phone)) {
+          update_user_meta($existing_user->ID, 'billing_phone', $phone);
+        }
+        $wpdb->update(
+          $wpdb->prefix . 'square_woo_customers',
+          ['status' => 1, 'source' => 'Both'],
+          ['square_customer_id' => $square_id]
+        );
+        return $existing_user->display_name . ' (matched by ' . (!empty($email) ? 'email' : 'phone') . ')';
+      }
+
+      // Cannot create WordPress user without email
+      if (empty($email)) {
+        return new WP_Error('no_email', 'Cannot create WordPress user without email (Square customer: ' . $square_id . ')');
       }
 
       $username = sanitize_user(strtolower(preg_replace('/[^a-zA-Z0-9._-]/', '', $name)));
@@ -839,31 +722,13 @@ class CustomersController extends RESTController
         $suffix++;
       }
 
-      $settings = get_option('square-woo-sync_settings', []);
-      $role_mappings = $settings['customers']['roleMappings'] ?? [];
       $password = wp_generate_password();
-      $primary_role = 'customer';
-      $additional_roles = [];
 
-      if (isset($import_data) && $import_data['setRole'] === true) {
-        $mapped_roles = [];
-        foreach ($group_ids as $group_id) {
-          foreach ($role_mappings as $role => $mapping) {
-            if (isset($mapping['groupId']) && $mapping['groupId'] === $group_id) {
-              $mapped_roles[$role] = $mapping['priority'] ?? PHP_INT_MAX;
-            }
-          }
-        }
-
-        if (!empty($mapped_roles)) {
-          asort($mapped_roles); // Sort roles by priority, ascending
-          $primary_role = key($mapped_roles); // The role with the lowest priority
-          $additional_roles = array_keys(array_slice($mapped_roles, 1)); // Any additional roles
-        }
-      }
-
-
-      if (isset($import_data) && $import_data['emails'] === true) {
+      // Suppress notification emails unless the user explicitly opted in.
+      // (This condition was previously inverted: choosing "send emails: Yes"
+      // installed the suppression filters.)
+      $send_emails = !empty($import_data['emails']);
+      if (!$send_emails) {
         add_filter('wp_new_user_notification_email', '__return_false');
         add_filter('send_password_change_email', '__return_false');
       }
@@ -872,13 +737,13 @@ class CustomersController extends RESTController
         'user_login' => $username,
         'user_email' => $email,
         'user_pass'  => $password,
-        'role'       => $primary_role,
+        'role'       => 'customer',
         'display_name' => $name,
         'first_name' => $customer['first_name'] ?? '',
         'last_name' => $customer['last_name'] ?? ''
       ]);
 
-      if (isset($import_data) && $import_data['emails'] === true) {
+      if (!$send_emails) {
         remove_filter('wp_new_user_notification_email', '__return_false');
         remove_filter('send_password_change_email', '__return_false');
       }
@@ -888,12 +753,6 @@ class CustomersController extends RESTController
       }
 
       update_user_meta($user_id, 'square_customer_id', $square_id);
-
-      // Add additional roles
-      $user = new \WP_User($user_id);
-      foreach ($additional_roles as $additional_role) {
-        $user->add_role($additional_role);
-      }
 
       $wpdb->update(
         $wpdb->prefix . 'square_woo_customers',
@@ -908,6 +767,66 @@ class CustomersController extends RESTController
     }
   }
 
+  /**
+   * Find a WooCommerce user by phone number.
+   * Searches billing_phone user meta with format normalization.
+   *
+   * @param string $phone Phone number to search (expected in E.164 format from Square)
+   * @return \WP_User|null The matched user or null if not found
+   */
+  private function find_woo_user_by_phone($phone)
+  {
+    if (empty($phone)) {
+      return null;
+    }
+
+    global $wpdb;
+
+    // Square sends phone in E.164 format (e.g., +15551234567)
+    // Extract just digits for flexible matching
+    $digits_only = preg_replace('/\D/', '', $phone);
+
+    // Try exact E.164 match first
+    $user_id = $wpdb->get_var($wpdb->prepare(
+      "SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = 'billing_phone' AND meta_value = %s LIMIT 1",
+      $phone
+    ));
+
+    if ($user_id) {
+      return get_user_by('ID', $user_id);
+    }
+
+    // Try matching with digits only (handles various formatting differences)
+    $user_id = $wpdb->get_var($wpdb->prepare(
+      "SELECT user_id FROM {$wpdb->usermeta}
+       WHERE meta_key = 'billing_phone'
+       AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(meta_value, '-', ''), ' ', ''), '(', ''), ')', ''), '+', '') = %s
+       LIMIT 1",
+      $digits_only
+    ));
+
+    if ($user_id) {
+      return get_user_by('ID', $user_id);
+    }
+
+    // Try without country code (last 10 digits for US numbers)
+    if (strlen($digits_only) > 10) {
+      $last_ten = substr($digits_only, -10);
+      $user_id = $wpdb->get_var($wpdb->prepare(
+        "SELECT user_id FROM {$wpdb->usermeta}
+         WHERE meta_key = 'billing_phone'
+         AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(meta_value, '-', ''), ' ', ''), '(', ''), ')', ''), '+', '') LIKE %s
+         LIMIT 1",
+        '%' . $last_ten
+      ));
+
+      if ($user_id) {
+        return get_user_by('ID', $user_id);
+      }
+    }
+
+    return null;
+  }
 
 
   public function match_customers(WP_REST_Request $request)
@@ -915,16 +834,12 @@ class CustomersController extends RESTController
     global $wpdb;
 
     try {
-      $set_role    = $request->get_param('setrole') === 'true';
       $batch_size  = 100;
       $total_users = $wpdb->get_var("SELECT COUNT(ID) FROM {$wpdb->users}");
 
       if ($total_users === null) {
         throw new \Exception('Error retrieving the total number of WordPress users');
       }
-
-      $settings      = get_option('square-woo-sync_settings', []);
-      $role_mappings = $settings['customers']['roleMappings'] ?? [];
 
       for ($offset = 0; $offset < $total_users; $offset += $batch_size) {
         $wp_users = new \WP_User_Query([
@@ -982,10 +897,6 @@ class CustomersController extends RESTController
             $square_customer_id = sanitize_text_field(
               $square_customers_map[$lowercase_email]['square_customer_id']
             );
-            $group_ids = array_map(
-              'trim',
-              explode(',', sanitize_text_field($square_customers_map[$lowercase_email]['group_ids']))
-            );
 
             if (empty($square_customer_id) || $square_customer_id === 'n/a') {
               continue;
@@ -997,11 +908,12 @@ class CustomersController extends RESTController
               continue;
             }
 
-            // Update meta
+            // Update meta. Don't abort the whole match run if a single user
+            // fails - log it and move on to the next user.
             $result = update_user_meta($user->ID, 'square_customer_id', $square_customer_id);
             if ($result === false) {
               error_log("Failed to add/update user meta for user ID {$user->ID} with square_customer_id {$square_customer_id}");
-              throw new \Exception("Failed to add/update user meta for user ID {$user->ID}");
+              continue;
             }
 
             // Ensure DB row status/source updated
@@ -1018,34 +930,13 @@ class CustomersController extends RESTController
                 $lowercase_email
               )
             );
-
-            // Optionally set roles
-            if ($set_role) {
-              $mapped_roles = [];
-              foreach ($group_ids as $group_id) {
-                foreach ($role_mappings as $role => $mapping) {
-                  if (isset($mapping['groupId']) && $mapping['groupId'] === $group_id) {
-                    $mapped_roles[$role] = $mapping['priority'] ?? PHP_INT_MAX;
-                  }
-                }
-              }
-              if (!empty($mapped_roles)) {
-                asort($mapped_roles);
-                $primary_role     = key($mapped_roles);
-                $additional_roles = array_keys(array_slice($mapped_roles, 1));
-                $user->set_role($primary_role);
-                foreach ($additional_roles as $additional_role) {
-                  $user->add_role($additional_role);
-                }
-              }
-            }
           }
         }
       }
 
       return new WP_REST_Response([
         'success' => true,
-        'message' => esc_html__('Customers matched successfully', 'squarewoosync-pro'),
+        'message' => esc_html__('Customers matched successfully', 'squarewoosync'),
       ], 200);
     } catch (\Exception $e) {
       error_log('Error in match_customers: ' . $e->getMessage());
@@ -1071,41 +962,73 @@ class CustomersController extends RESTController
       if ($squareHelper->get_active_token() !== null) {
         $force = $request->get_param('force') === 'true';
         $table_name = $wpdb->prefix . 'square_woo_customers';
-        $cron_option = 'squarewoosync_get_customers';
+
+        // Check fetch status first
+        $fetch_status = $this->get_fetch_status();
 
         if ($force) {
-          // Clear the table and set the cron status to running
-          $result = $wpdb->query("TRUNCATE TABLE $table_name");
-          if ($result === false) {
-            throw new \Exception('Failed to truncate table.');
+          // Check if already fetching
+          if (in_array($fetch_status['state'], ['queuing', 'processing'])) {
+            $last_update = $fetch_status['last_update'] ?? 0;
+            if (time() - $last_update < 1800) { // Less than 30 minutes
+              return new WP_REST_Response([
+                'success' => false,
+                'message' => 'Fetch already in progress',
+                'loading' => true,
+                'data' => [],
+                'fetch_status' => $fetch_status
+              ], 409);
+            }
+            // It's stuck, clear it
+            $this->clear_fetch_status();
           }
 
-          wp_schedule_single_event(time(), $cron_option);
+          // Update status to queuing
+          $this->update_fetch_status([
+            'state' => 'queuing',
+            'progress' => 0,
+            'total' => 0,
+            'message' => 'Preparing to fetch customers...',
+            'started_at' => time(),
+          ]);
 
-          // Ensure settings exist
-          $settings = get_option('square-woo-sync_settings', []);
-          if (!isset($settings['customers'])) {
-            $settings['customers'] = [];
+          $queued = as_enqueue_async_action(
+            'sws_run_customer_fetch',
+            [true],
+            'square_customers_import'
+          );
+
+          if (!$queued) {
+            $this->update_fetch_status([
+              'state' => 'failed',
+              'message' => 'Failed to queue fetch job'
+            ]);
+            throw new \Exception('Failed to queue customer fetch job');
           }
-          $settings['customers']['isFetching'] = 1;
 
-          $update_result = update_option('square-woo-sync_settings', $settings);
+          // Update status to processing
+          $this->update_fetch_status([
+            'state' => 'processing',
+            'message' => 'Fetch job queued, processing will begin shortly...',
+          ]);
 
-          if ($update_result === false) {
-            throw new \Exception('Failed to update settings.');
-          }
-
-          return new WP_REST_Response(['message' => 'Fetching data, please wait...', 'loading' => true, 'data' => []], 200);
+          return new WP_REST_Response([
+            'success' => true,
+            'message' => 'Fetching data, please wait...',
+            'loading' => true,
+            'data' => [],
+            'fetch_status' => $this->get_fetch_status()
+          ], 200);
         } else {
-          // Ensure settings exist
-          $settings = get_option('square-woo-sync_settings', []);
-          if (!isset($settings['customers'])) {
-            $settings['customers'] = [];
-          }
-          $isRunning = isset($settings['customers']['isFetching']) ? $settings['customers']['isFetching'] : 0;
-
-          if (wp_next_scheduled($cron_option) || $isRunning === 1) {
-            return new WP_REST_Response(['message' => 'Data is being fetched, please wait...', 'loading' => true, 'data' => []], 200);
+          // If currently fetching, return loading state
+          if (in_array($fetch_status['state'], ['queuing', 'processing'])) {
+            return new WP_REST_Response([
+              'success' => true,
+              'message' => 'Data is being fetched, please wait...',
+              'loading' => true,
+              'data' => [],
+              'fetch_status' => $fetch_status
+            ], 200);
           }
 
           $per_page = $request->get_param('page_size') ?? 10;
@@ -1144,15 +1067,19 @@ class CustomersController extends RESTController
   {
     global $wpdb;
 
-    // 1) Define the canonical schema, including the new has_loyalty column
-    $table_name      = $wpdb->prefix . 'square_woo_customers';
-    $charset_collate = $wpdb->get_charset_collate();
+    // 1) Define the canonical schema, including phone column and nullable email
+    $table_name = $wpdb->prefix . 'square_woo_customers';
+
+    // Always use utf8mb4 - mismatched charset/collation (e.g. latin1 + utf8mb4_unicode_ci) causes CREATE TABLE to fail
+    $charset = 'utf8mb4';
+    $collate = 'utf8mb4_unicode_ci';
 
     $sql = "CREATE TABLE `{$table_name}` (
         id                   INT            NOT NULL AUTO_INCREMENT,
         first_name           VARCHAR(255)   DEFAULT '',
         last_name            VARCHAR(255)   DEFAULT '',
-        email                VARCHAR(100)   NOT NULL,
+        email                VARCHAR(100)   DEFAULT NULL,
+        phone                VARCHAR(20)    DEFAULT NULL,
         source               VARCHAR(50)    NOT NULL,
         group_ids            VARCHAR(100)   DEFAULT 'N/A',
         group_names          VARCHAR(255)   DEFAULT 'N/A',
@@ -1160,20 +1087,24 @@ class CustomersController extends RESTController
         status               BOOLEAN        DEFAULT 0,
         square_customer_id   VARCHAR(255),
         has_loyalty          TINYINT(1)     NOT NULL DEFAULT 0,
-        PRIMARY KEY (id)
-    ) {$charset_collate};";
+        PRIMARY KEY (id),
+        UNIQUE KEY idx_square_customer_id (square_customer_id),
+        KEY idx_email (email),
+        KEY idx_phone (phone),
+        KEY idx_source_status (source, status)
+    ) DEFAULT CHARACTER SET {$charset} COLLATE {$collate};";
 
     require_once ABSPATH . 'wp-admin/includes/upgrade.php';
     dbDelta($sql);
 
-    // 2) Only if the table really exists, check for has_loyalty
+    // 2) Only if the table really exists, check for missing columns and schema updates
     $table_exists = $wpdb->get_var($wpdb->prepare(
       "SHOW TABLES LIKE %s",
       $table_name
     ));
 
     if ($table_exists === $table_name) {
-
+      // Check for has_loyalty column
       $col = $wpdb->get_var($wpdb->prepare(
         "SHOW COLUMNS FROM `{$table_name}` LIKE %s",
         'has_loyalty'
@@ -1181,38 +1112,146 @@ class CustomersController extends RESTController
 
       if (! $col) {
         $wpdb->query(
-          "ALTER TABLE `{$table_name}` 
+          "ALTER TABLE `{$table_name}`
                  ADD COLUMN `has_loyalty` TINYINT(1) NOT NULL DEFAULT 0"
         );
       }
+
+      // Check for phone column
+      $phone_col = $wpdb->get_var($wpdb->prepare(
+        "SHOW COLUMNS FROM `{$table_name}` LIKE %s",
+        'phone'
+      ));
+
+      if (! $phone_col) {
+        $wpdb->query(
+          "ALTER TABLE `{$table_name}`
+                 ADD COLUMN `phone` VARCHAR(20) DEFAULT NULL AFTER `email`"
+        );
+      }
+
+      // Make email nullable if it's currently NOT NULL
+      $email_nullable = $wpdb->get_var($wpdb->prepare(
+        "SELECT IS_NULLABLE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s AND COLUMN_NAME = 'email'",
+        DB_NAME,
+        $table_name
+      ));
+
+      if ($email_nullable === 'NO') {
+        $wpdb->query("ALTER TABLE `{$table_name}` MODIFY COLUMN `email` VARCHAR(100) DEFAULT NULL");
+      }
+
+      // Add performance indexes if missing
+      $this->add_performance_indexes($table_name);
     }
   }
 
-
-  public function schedule_customer_cron()
+  /**
+   * Add performance indexes to the customers table.
+   *
+   * @param string $table_name The table name.
+   */
+  private function add_performance_indexes($table_name)
   {
-    try {
-      // Ensure settings exist
-      $settings = get_option('square-woo-sync_settings', []);
-      if (!isset($settings['customers'])) {
-        $settings['customers'] = [];
+    global $wpdb;
+
+    // Get existing indexes
+    $existing_indexes = $wpdb->get_results("SHOW INDEX FROM `{$table_name}`", ARRAY_A);
+    $index_names = array_column($existing_indexes, 'Key_name');
+
+    // Add UNIQUE index on square_customer_id (most critical)
+    if (!in_array('idx_square_customer_id', $index_names)) {
+      // First, clean up data to allow UNIQUE index:
+      // 1. Convert empty strings to NULL (Woo-only customers don't have Square IDs)
+      $wpdb->query("UPDATE `{$table_name}` SET square_customer_id = NULL WHERE square_customer_id = ''");
+
+      // 2. Remove duplicate square_customer_id entries (keep the one with loyalty, or lowest ID)
+      $wpdb->query("
+        DELETE t1 FROM `{$table_name}` t1
+        INNER JOIN `{$table_name}` t2
+        WHERE t1.square_customer_id = t2.square_customer_id
+          AND t1.square_customer_id IS NOT NULL
+          AND (t1.has_loyalty < t2.has_loyalty OR (t1.has_loyalty = t2.has_loyalty AND t1.id > t2.id))
+      ");
+
+      // Now add the UNIQUE index
+      $wpdb->query("ALTER TABLE `{$table_name}` ADD UNIQUE KEY idx_square_customer_id (square_customer_id)");
+    }
+
+    // Add index on email
+    if (!in_array('idx_email', $index_names)) {
+      $wpdb->query("ALTER TABLE `{$table_name}` ADD KEY idx_email (email)");
+    }
+
+    // Add index on phone
+    if (!in_array('idx_phone', $index_names)) {
+      $wpdb->query("ALTER TABLE `{$table_name}` ADD KEY idx_phone (phone)");
+    }
+
+    // Add composite index on source + status
+    if (!in_array('idx_source_status', $index_names)) {
+      $wpdb->query("ALTER TABLE `{$table_name}` ADD KEY idx_source_status (source, status)");
+    }
+  }
+
+  /**
+   * Batch upsert customers using INSERT ... ON DUPLICATE KEY UPDATE.
+   * This is much faster than individual INSERT/UPDATE queries.
+   *
+   * @param array $customers Array of customer data arrays.
+   */
+  private function batch_upsert_customers(array $customers)
+  {
+    global $wpdb;
+
+    if (empty($customers)) {
+      return;
+    }
+
+    $table_name = $wpdb->prefix . 'square_woo_customers';
+    $columns = ['first_name', 'last_name', 'email', 'phone', 'source', 'group_ids', 'group_names', 'role', 'status', 'square_customer_id', 'has_loyalty'];
+
+    // Build the VALUES part
+    $values = [];
+    $placeholders = [];
+
+    foreach ($customers as $customer) {
+      $row_placeholders = [];
+      foreach ($columns as $col) {
+        $value = $customer[$col] ?? null;
+        if ($value === null) {
+          $row_placeholders[] = 'NULL';
+        } elseif (is_numeric($value) && !is_string($value)) {
+          $row_placeholders[] = '%d';
+          $values[] = $value;
+        } else {
+          $row_placeholders[] = '%s';
+          $values[] = $value;
+        }
       }
-      $settings['customers']['isFetching'] = 1;
-      update_option('square-woo-sync_settings', $settings);
+      $placeholders[] = '(' . implode(', ', $row_placeholders) . ')';
+    }
 
-      $this->fetch_and_store_square_customers();
-      $this->process_wp_users();
-      $this->bulk_loyalty_search();
+    // Build the ON DUPLICATE KEY UPDATE part (update all columns except square_customer_id)
+    $update_parts = [];
+    foreach ($columns as $col) {
+      if ($col !== 'square_customer_id') {
+        $update_parts[] = "`$col` = VALUES(`$col`)";
+      }
+    }
 
-      $settings['customers']['isFetching'] = 0;
-      update_option('square-woo-sync_settings', $settings);
-    } catch (\Exception $e) {
-      error_log('Error in schedule_customer_cron: ' . $e->getMessage());
+    $columns_sql = '`' . implode('`, `', $columns) . '`';
+    $placeholders_sql = implode(', ', $placeholders);
+    $update_sql = implode(', ', $update_parts);
 
-      // Ensure fetching status is reset on error
-      $settings = get_option('square-woo-sync_settings', []);
-      $settings['customers']['isFetching'] = 0;
-      update_option('square-woo-sync_settings', $settings);
+    $sql = "INSERT INTO `{$table_name}` ({$columns_sql}) VALUES {$placeholders_sql}
+            ON DUPLICATE KEY UPDATE {$update_sql}";
+
+    // Only prepare if there are placeholders
+    if (!empty($values)) {
+      $wpdb->query($wpdb->prepare($sql, $values));
+    } else {
+      $wpdb->query($sql);
     }
   }
 
@@ -1224,6 +1263,14 @@ class CustomersController extends RESTController
     $cursor = null;
 
     $settings = get_option('square-woo-sync_settings', []);
+
+    // Debug: Log current filter settings
+    if (class_exists('\Pixeldev\SquareWooSync\Logger\DebugLogger')) {
+      \Pixeldev\SquareWooSync\Logger\DebugLogger::log('CUSTOMER_FETCH', 'Starting customer fetch', [
+        'group_filter' => $settings['customers']['filters']['group'] ?? 'not set',
+        'segment_filter' => $settings['customers']['filters']['segment'] ?? 'not set'
+      ], 'info');
+    }
 
     try {
       $groups = $squareHelper->square_api_request('/customers/groups');
@@ -1245,7 +1292,9 @@ class CustomersController extends RESTController
           $filter['segment_ids'] = ['any' => [$settings['customers']['filters']['segment']]];
         }
 
-        $body = [];
+        $body = [
+          'limit' => 100  // Maximum allowed by Square API
+        ];
 
         if (!empty($filter)) {
           $body['query'] = [
@@ -1266,11 +1315,21 @@ class CustomersController extends RESTController
           throw new \Exception('Failed to fetch customers from Square');
         }
 
+        $skipped_no_contact = 0;
+        $processed = 0;
+        $batch_data = [];
+
         if (isset($response['data']['customers']) && is_array($response['data']['customers'])) {
           foreach ($response['data']['customers'] as $customer) {
-            if (empty($customer['email_address'])) {
+            $customer_email = $customer['email_address'] ?? null;
+            $customer_phone = $customer['phone_number'] ?? null;
+
+            // Skip customers without both email and phone - no way to match them
+            if (empty($customer_email) && empty($customer_phone)) {
+              $skipped_no_contact++;
               continue;
             }
+            $processed++;
 
             $has_loyalty = false;
 
@@ -1279,10 +1338,11 @@ class CustomersController extends RESTController
               return $groupIdToNameMap[$id] ?? '';
             }, explode(', ', $group_ids));
 
-            $customer_data = [
+            $batch_data[] = [
               'first_name' => sanitize_text_field(($customer['given_name'] ?? '')),
               'last_name' => sanitize_text_field(($customer['family_name'] ?? '')),
-              'email' => sanitize_email($customer['email_address']),
+              'email' => !empty($customer_email) ? sanitize_email($customer_email) : null,
+              'phone' => !empty($customer_phone) ? sanitize_text_field($customer_phone) : null,
               'source' => 'Square',
               'group_ids' => sanitize_text_field($group_ids),
               'group_names' => sanitize_text_field(implode(', ', $group_names)),
@@ -1291,94 +1351,26 @@ class CustomersController extends RESTController
               'square_customer_id' => sanitize_text_field($customer['id']),
               'has_loyalty' => $has_loyalty ? '1' : '0'
             ];
+          }
 
-            $existing_customer = $wpdb->get_var($wpdb->prepare("
-                        SELECT id FROM {$wpdb->prefix}square_woo_customers
-                        WHERE square_customer_id = %s
-                    ", $customer['id']));
-
-            if ($existing_customer) {
-              $wpdb->update(
-                $wpdb->prefix . 'square_woo_customers',
-                $customer_data,
-                ['id' => $existing_customer]
-              );
-            } else {
-              $wpdb->insert(
-                $wpdb->prefix . 'square_woo_customers',
-                $customer_data
-              );
-            }
+          // Batch upsert for better performance
+          if (!empty($batch_data)) {
+            $this->batch_upsert_customers($batch_data);
           }
         }
 
+        error_log("Batch complete - Processed: $processed, Skipped (no email or phone): $skipped_no_contact");
+
         $cursor = $response['data']['cursor'] ?? null;
+        error_log('Next cursor: ' . ($cursor ? 'EXISTS' : 'NULL - ending loop'));
       } while ($cursor);
     } catch (\Exception $e) {
       error_log('Error in fetch_and_store_square_customers: ' . $e->getMessage());
     }
   }
 
-  private function bulk_loyalty_search()
-  {
-    global $wpdb;
-    $table = $wpdb->prefix . 'square_woo_customers';
-    $all_ids = $wpdb->get_col(
-      "SELECT square_customer_id FROM $table WHERE square_customer_id IS NOT NULL"
-    );
 
-    if (empty($all_ids)) {
-      // No customers at all
-      return;
-    }
-
-    $squareHelper  = new SquareHelper();
-    $hasLoyaltyMap = [];
-
-    foreach (array_chunk($all_ids, 25) as $batch) {
-      $body = [
-        'query' => [
-          'customer_ids' => $batch
-        ],
-      ];
-      $resp = $squareHelper->square_api_request(
-        '/loyalty/accounts/search',
-        'POST',
-        $body
-      );
-
-      if ($resp['success'] && ! empty($resp['data']['loyalty_accounts'])) {
-        foreach ($resp['data']['loyalty_accounts'] as $acct) {
-          $hasLoyaltyMap[$acct['customer_id']] = true;
-        }
-      }
-    }
-
-    // If none have loyalty, clear the flag en masse:
-    if (empty($hasLoyaltyMap)) {
-      $wpdb->query("UPDATE $table SET has_loyalty = 0");
-      return;
-    }
-
-    // Build CASE statement:
-    $cases = [];
-    foreach (array_keys($hasLoyaltyMap) as $cust_id) {
-      $cid = esc_sql($cust_id);
-      $cases[] = "WHEN '$cid' THEN 1";
-    }
-    $case_sql = implode(' ', $cases);
-
-    // One big UPDATE:
-    $wpdb->query(
-      "UPDATE {$table}
-       SET has_loyalty = CASE square_customer_id
-         {$case_sql}
-         ELSE 0
-       END"
-    );
-  }
-
-  private function process_wp_users(): void
+  public function process_wp_users(): void
   {
     global $wpdb;
 
@@ -1440,6 +1432,20 @@ class CustomersController extends RESTController
               ['id' => $square_customer['id']]
             );
           } else {
+            // Dedupe guard: never insert a second unlinked row for the same
+            // email. Duplicate 'Woo' rows caused the same user to be exported
+            // to Square multiple times in a single run.
+            $user_email = sanitize_email($user->user_email ?: '');
+            if (!empty($user_email)) {
+              $already_staged = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$wpdb->prefix}square_woo_customers WHERE email = %s AND source IN ('Woo', 'Both')",
+                $user_email
+              ));
+              if ($already_staged > 0) {
+                continue;
+              }
+            }
+
             $group_ids = '';
             $group_names = '';
 
@@ -1461,7 +1467,7 @@ class CustomersController extends RESTController
               'group_names' => $group_names,
               'role' => sanitize_text_field(implode(', ', $user->roles)),
               'status' => 0,
-              'square_customer_id' => sanitize_text_field($square_customer_id ?: '')
+              'square_customer_id' => !empty($square_customer_id) ? sanitize_text_field($square_customer_id) : null
             ];
 
             $wpdb->insert(
@@ -1483,7 +1489,7 @@ class CustomersController extends RESTController
    * @param WP_REST_Request $request
    * @return WP_REST_Response|WP_Error
    */
-  public function get_groups_segments(WP_REST_Request $request): WP_REST_Response | WP_Error
+  public function get_groups_segments(WP_REST_Request $request)
   {
     $cache_key = 'sws_square_groups_segments';
     $force_refresh = $request->get_param('force');
@@ -1521,41 +1527,6 @@ class CustomersController extends RESTController
   }
 
 
-  public function get_role_mappings(WP_REST_Request $request): WP_REST_Response | WP_ERROR
-  {
-    try {
-      $settings = get_option('square-woo-sync_settings', []);
-      $roleMappings = $settings['customers']['roleMappings'] ?? [];
-
-      return new WP_REST_Response(['roleMappings' => $roleMappings], 200);
-    } catch (\Exception $e) {
-      error_log('Error retrieving role mappings: ' . $e->getMessage());
-      return new WP_Error('rest_square_error', esc_html($e->getMessage()), ['status' => 500]);
-    }
-  }
-
-  public function set_role_mappings(WP_REST_Request $request)
-  {
-    $roleMappings = $request->get_param('roleMappings');
-
-    if (is_array($roleMappings)) {
-      $settings = get_option('square-woo-sync_settings', []);
-      $settings['customers']['roleMappings'] = $roleMappings;
-      update_option('square-woo-sync_settings', $settings);
-
-      return new WP_REST_Response(['status' => 'success', 'roleMappings' => $roleMappings], 200);
-    }
-
-    return new WP_REST_Response(['status' => 'error', 'message' => 'Invalid role mappings data'], 400);
-  }
-
-  public function schedule_cron()
-  {
-    $this->fetch_and_store_square_customers();
-    $this->process_wp_users();
-    $this->bulk_loyalty_search();
-  }
-
   public function get_groups(WP_REST_Request $request): WP_REST_Response
   {
 
@@ -1572,13 +1543,9 @@ class CustomersController extends RESTController
         }
         $roles = $wp_roles->get_names();
 
-        $settings = get_option('square-woo-sync_settings', []);
-        $roleMappings = $settings['customers']['roleMappings'] ?? [];
-
         $response_data = [
           'square_groups' => $groups,
           'wp_user_roles' => $roles,
-          'roleMappings' => $roleMappings,
         ];
 
         return new WP_REST_Response($response_data, 200);
@@ -1599,11 +1566,15 @@ class CustomersController extends RESTController
    */
   public function get_saved_customers(WP_REST_Request $request)
   {
-    $settings = get_option('square-woo-sync_settings', []);
+    // Check if fetch is in progress using new status system
+    $fetch_status = $this->get_fetch_status();
 
-    // Check if the cron job is already running
-    if ($settings['customers']['isFetching'] === 1) {
-      return new WP_REST_Response(['message' => 'Customers loading', 'finished' => false], 200);
+    if (in_array($fetch_status['state'], ['queuing', 'processing'])) {
+      return new WP_REST_Response([
+        'message' => $fetch_status['message'] ?? 'Customers loading',
+        'finished' => false,
+        'fetch_status' => $fetch_status
+      ], 200);
     }
 
     global $wpdb;
@@ -1779,4 +1750,75 @@ class CustomersController extends RESTController
       );
     }
   }
+
+  /**
+   * Get fetch status from options
+   *
+   * @return array Status information
+   */
+  private function get_fetch_status()
+  {
+    $default = [
+      'state' => 'idle', // idle, queuing, processing, completed, failed
+      'progress' => 0,
+      'total' => 0,
+      'message' => '',
+      'started_at' => null,
+      'completed_at' => null,
+      'last_update' => null,
+      'error' => null,
+    ];
+
+    return get_option('sws_customer_fetch_status', $default);
+  }
+
+  /**
+   * Update fetch status
+   *
+   * @param array $updates Status updates to merge
+   */
+  private function update_fetch_status($updates)
+  {
+    $status = $this->get_fetch_status();
+    $status = array_merge($status, $updates);
+    $status['last_update'] = time();
+
+    // Set completed_at if state is completed or failed
+    if (in_array($status['state'], ['completed', 'failed']) && !isset($updates['completed_at'])) {
+      $status['completed_at'] = time();
+    }
+
+    update_option('sws_customer_fetch_status', $status);
+  }
+
+  /**
+   * Clear fetch status
+   */
+  private function clear_fetch_status()
+  {
+    delete_option('sws_customer_fetch_status');
+  }
+
+  /**
+   * Get fetch status endpoint
+   */
+  public function get_fetch_status_endpoint(WP_REST_Request $request)
+  {
+    $status = $this->get_fetch_status();
+
+    // Auto-clear if stuck for more than 30 minutes
+    if (in_array($status['state'], ['queuing', 'processing'])) {
+      $last_update = $status['last_update'] ?? 0;
+      if (time() - $last_update > 1800) {
+        $this->clear_fetch_status();
+        $status = $this->get_fetch_status();
+      }
+    }
+
+    return new WP_REST_Response([
+      'success' => true,
+      'status' => $status,
+    ], 200);
+  }
+
 }

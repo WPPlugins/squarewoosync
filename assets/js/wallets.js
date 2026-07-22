@@ -1,9 +1,9 @@
 let walletPaymentsInitialized = false;
-let walletInstances = {}; // Cache wallet instances
+const walletInstances = {}; // Cache wallet instances
 
 // Global helper functions to avoid duplication
 /**********************************************************/
-/** Helper: transformContact                             **/
+/** Helper: transformContact                             */
 /**********************************************************/
 function transformContact( contact, isAfterpay, fallback = {} ) {
 	// If there's no contact at all, we immediately fallback.
@@ -81,7 +81,21 @@ function transformContact( contact, isAfterpay, fallback = {} ) {
 }
 
 /**********************************************************/
-/** Helper: isBillingComplete                            **/
+/** Helper: setFieldIfPresent                            */
+/** Set a checkout field ONLY when given a non-empty      */
+/** value, so a wallet that omits a field (e.g. Clearpay  */
+/** with no shipping/billing address) never overwrites    */
+/** the buyer's already-entered data with empty strings.  */
+/**********************************************************/
+function setFieldIfPresent( selector, value ) {
+	if ( value === undefined || value === null || value === '' ) {
+		return;
+	}
+	jQuery( selector ).val( value );
+}
+
+/**********************************************************/
+/** Helper: isBillingComplete                            */
 /**********************************************************/
 function isBillingComplete( billingContact ) {
 	// Define whatever fields you consider "required"
@@ -100,8 +114,8 @@ function isBillingComplete( billingContact ) {
 }
 
 /**********************************************************/
-/** Helper: isExistingBillingComplete                    **/
-/** Check if WooCommerce billing form fields are filled  **/
+/** Helper: isExistingBillingComplete                    */
+/** Check if WooCommerce billing form fields are filled  */
 /**********************************************************/
 function isExistingBillingComplete() {
 	const firstName = jQuery( '#billing_first_name' ).val();
@@ -112,18 +126,24 @@ function isExistingBillingComplete() {
 	const country = jQuery( '#billing_country' ).val();
 
 	return (
-		firstName && firstName.trim() &&
-		lastName && lastName.trim() &&
-		address1 && address1.trim() &&
-		city && city.trim() &&
-		postcode && postcode.trim() &&
-		country && country.trim()
+		firstName &&
+		firstName.trim() &&
+		lastName &&
+		lastName.trim() &&
+		address1 &&
+		address1.trim() &&
+		city &&
+		city.trim() &&
+		postcode &&
+		postcode.trim() &&
+		country &&
+		country.trim()
 	);
 }
 
 /**********************************************************/
-/** Helper: isExistingShippingComplete                   **/
-/** Check if WooCommerce shipping form fields are filled **/
+/** Helper: isExistingShippingComplete                   */
+/** Check if WooCommerce shipping form fields are filled */
 /**********************************************************/
 function isExistingShippingComplete() {
 	const firstName = jQuery( '#shipping_first_name' ).val();
@@ -134,36 +154,42 @@ function isExistingShippingComplete() {
 	const country = jQuery( '#shipping_country' ).val();
 
 	return (
-		firstName && firstName.trim() &&
-		lastName && lastName.trim() &&
-		address1 && address1.trim() &&
-		city && city.trim() &&
-		postcode && postcode.trim() &&
-		country && country.trim()
+		firstName &&
+		firstName.trim() &&
+		lastName &&
+		lastName.trim() &&
+		address1 &&
+		address1.trim() &&
+		city &&
+		city.trim() &&
+		postcode &&
+		postcode.trim() &&
+		country &&
+		country.trim()
 	);
 }
 
 /**********************************************************/
-/** Helper: cleanupWalletInstances                       **/
+/** Helper: cleanupWalletInstances                       */
 /**********************************************************/
 function cleanupWalletInstances() {
 	// Destroy existing wallet instances to prevent memory leaks
-	for (let key in walletInstances) {
-		if (walletInstances[key]) {
+	for ( const key in walletInstances ) {
+		if ( walletInstances[ key ] ) {
 			// Reset the attached flag
-			if (walletInstances[key]._isAttached) {
-				walletInstances[key]._isAttached = false;
+			if ( walletInstances[ key ]._isAttached ) {
+				walletInstances[ key ]._isAttached = false;
 			}
 			// Try to destroy if method exists
-			if (typeof walletInstances[key].destroy === 'function') {
+			if ( typeof walletInstances[ key ].destroy === 'function' ) {
 				try {
-					walletInstances[key].destroy();
-				} catch (e) {
-					console.warn(`Error destroying ${key} instance:`, e);
+					walletInstances[ key ].destroy();
+				} catch ( e ) {
+					console.warn( `Error destroying ${ key } instance:`, e );
 				}
 			}
 		}
-		delete walletInstances[key];
+		delete walletInstances[ key ];
 	}
 }
 
@@ -181,6 +207,14 @@ async function initWalletPayments(
 	if ( ! payments ) {
 		console.error( 'Payments object is required for wallet payments.' );
 		return;
+	}
+
+	// If wallet shipping collection is disabled, only show wallets on checkout page
+	if (
+		SquareConfig.walletCollectShipping === 'no' &&
+		SquareConfig.context !== 'checkout'
+	) {
+		return; // Don't show wallet buttons on cart/product pages
 	}
 
 	// Initialize or reinitialize wallet buttons with updated payment request
@@ -219,19 +253,21 @@ async function attachWalletButtons(
 	couponApplied
 ) {
 	// Ensure payments object exists
-	if (!payments) {
-		console.error('Payments object is required for wallet buttons');
+	if ( ! payments ) {
+		console.error( 'Payments object is required for wallet buttons' );
 		return;
 	}
 
 	// Add event listeners to paymentRequest for Apple Pay / Google Pay
 	// These must be added before wallet button initialization
 	// Using window-scoped functions from utils.js for proper cross-script access
-	if (paymentRequest && !paymentRequest._walletListenersAdded) {
+	if ( paymentRequest && ! paymentRequest._walletListenersAdded ) {
 		paymentRequest.addEventListener(
 			'shippingcontactchanged',
 			async ( shippingContact ) => {
-				return await window.handleShippingAddressChanged( shippingContact );
+				return await window.handleShippingAddressChanged(
+					shippingContact
+				);
 			}
 		);
 		paymentRequest.addEventListener(
@@ -247,20 +283,22 @@ async function attachWalletButtons(
 	let activeWallets = 0;
 
 	// Get all wallet containers and remove the has-wallets class initially
-	const walletContainers = document.querySelectorAll('.sws-legacy-wallets');
-	walletContainers.forEach(container => {
-		container.classList.remove('has-wallets');
-	});
+	const walletContainers = document.querySelectorAll(
+		'.square-wallets-container'
+	);
+	walletContainers.forEach( ( container ) => {
+		container.classList.remove( 'has-wallets' );
+	} );
 
 	/**********************************************************/
-	/** handleTokenizationAndVerification                    **/
+	/** handleTokenizationAndVerification                    */
 	/**********************************************************/
 	async function handleTokenizationAndVerification(
 		walletInstance,
 		walletType
 	) {
-		if (!walletInstance) {
-			console.error(`${walletType} instance is null or undefined`);
+		if ( ! walletInstance ) {
+			console.error( `${ walletType } instance is null or undefined` );
 			return;
 		}
 
@@ -278,13 +316,16 @@ async function attachWalletButtons(
 				const shipToDifferentAddressCheckbox = jQuery(
 					'#ship-to-different-address-checkbox'
 				);
-				if ( shipToDifferentAddressCheckbox.length && ! shipToDifferentAddressCheckbox.is( ':checked' ) ) {
+				if (
+					shipToDifferentAddressCheckbox.length &&
+					! shipToDifferentAddressCheckbox.is( ':checked' )
+				) {
 					shipToDifferentAddressCheckbox.prop( 'checked', true );
 					jQuery( 'div.shipping_address' ).show(); // Make sure shipping fields are visible
 				}
 
 				/*******************************************************/
-				/** Extract shipping & billing from tokenResult      **/
+				/** Extract shipping & billing from tokenResult      */
 				/*******************************************************/
 				const shippingDetails =
 					tokenResult?.details?.shipping?.contact || {};
@@ -335,9 +376,9 @@ async function attachWalletButtons(
 				if ( ! isBillingComplete( billingContact ) ) {
 					// First try WooCommerce billing form fields directly
 					const wooCommerceBilling = transformContact(
-						{},  // No Apple Pay data - use fallback only
+						{}, // No Apple Pay data - use fallback only
 						isAfterpay,
-						fallbackBilling  // Use WooCommerce BILLING form fields
+						fallbackBilling // Use WooCommerce BILLING form fields
 					);
 
 					// Only use shipping as last resort if WooCommerce billing is also empty
@@ -345,7 +386,7 @@ async function attachWalletButtons(
 						const shippingAsBilling = transformContact(
 							shippingDetails,
 							isAfterpay,
-							fallbackBilling  // Still use billing fallback, not shipping
+							fallbackBilling // Still use billing fallback, not shipping
 						);
 						billingContact = {
 							...shippingAsBilling,
@@ -358,13 +399,20 @@ async function attachWalletButtons(
 						// Use WooCommerce billing as primary fallback
 						billingContact = {
 							...wooCommerceBilling,
-							email: billingContact.email || wooCommerceBilling.email,
+							email:
+								billingContact.email ||
+								wooCommerceBilling.email,
 						};
 					}
 				}
 
-				// Verify buyer for SCA compliance (3D Secure)
-				const orderTotal = SquareConfig.orderTotal || '0.00';
+				// Verify buyer for SCA compliance (3D Secure). Use the live
+				// payment-request total (VAT inclusive) rather than the stale
+				// SquareConfig.orderTotal (localized as 0).
+				const orderTotal =
+					typeof window.getPaymentRequestTotal === 'function'
+						? await window.getPaymentRequestTotal()
+						: SquareConfig.orderTotal || '0.00';
 				const verificationDetails = {
 					intent: 'CHARGE',
 					amount: orderTotal,
@@ -388,7 +436,9 @@ async function attachWalletButtons(
 						verificationDetails
 					);
 					if ( verificationResult && verificationResult.token ) {
-						attachVerificationTokenToForm( verificationResult.token );
+						attachVerificationTokenToForm(
+							verificationResult.token
+						);
 					}
 				} catch ( verifyError ) {
 					console.error( 'Buyer verification failed:', verifyError );
@@ -397,7 +447,10 @@ async function attachWalletButtons(
 
 				// Shipping:
 				// Only update shipping if store needs shipping AND existing shipping is incomplete
-				const shouldUpdateShipping = typeof needsShipping !== 'undefined' && needsShipping && ! isExistingShippingComplete();
+				const shouldUpdateShipping =
+					typeof needsShipping !== 'undefined' &&
+					needsShipping &&
+					! isExistingShippingComplete();
 
 				if ( shouldUpdateShipping ) {
 					jQuery( '#shipping_first_name' ).val(
@@ -431,7 +484,7 @@ async function attachWalletButtons(
 				}
 
 				/*********************************************************/
-				/** Update Legacy Billing & Shipping form fields       **/
+				/** Update Legacy Billing & Shipping form fields       */
 				/*********************************************************/
 				// Only update billing fields if existing billing is incomplete
 				const shouldUpdateBilling = ! isExistingBillingComplete();
@@ -465,7 +518,9 @@ async function attachWalletButtons(
 							billingContact.addressLines[ 1 ] || ''
 						);
 						// … your other field‐fills …
-						jQuery( '#billing_city' ).val( billingContact.city || '' );
+						jQuery( '#billing_city' ).val(
+							billingContact.city || ''
+						);
 						jQuery( '#billing_postcode' ).val(
 							billingContact.postalCode || ''
 						);
@@ -488,9 +543,13 @@ async function attachWalletButtons(
 				clearStoredTokens();
 				if ( tokenResult.status !== 'Cancel' ) {
 					const errorMessage = tokenResult.errors
-						? tokenResult.errors.map(e => e.message || e).join(', ')
+						? tokenResult.errors
+								.map( ( e ) => e.message || e )
+								.join( ', ' )
 						: 'Unknown error';
-					logPaymentError(`${walletType} payment failed: ${errorMessage}`);
+					logPaymentError(
+						`${ walletType } payment failed: ${ errorMessage }`
+					);
 				}
 			}
 		} catch ( error ) {
@@ -505,27 +564,28 @@ async function attachWalletButtons(
 	if ( SquareConfig.applePayEnabled === 'yes' ) {
 		try {
 			const applePayButtonContainer =
-				document.querySelector( '#sws-applepay-legacy' );
+				document.querySelector( '#apple-pay-button' );
 			if ( applePayButtonContainer ) {
 				// Remove active class initially
-				applePayButtonContainer.classList.remove('wallet-active');
+				applePayButtonContainer.classList.remove( 'wallet-active' );
 
 				try {
 					// Reuse existing instance if available
-					if (!walletInstances.applePay) {
+					if ( ! walletInstances.applePay ) {
 						// Apple Pay also needs the paymentRequest object
-						walletInstances.applePay = await payments.applePay(
-							paymentRequest
-						);
+						walletInstances.applePay =
+							await payments.applePay( paymentRequest );
 					}
 
 					// Only show if initialization was successful
-					if (walletInstances.applePay) {
-						applePayButtonContainer.classList.add('wallet-active');
+					if ( walletInstances.applePay ) {
+						applePayButtonContainer.classList.add(
+							'wallet-active'
+						);
 						applePayButtonContainer.style.display = 'block'; // Override for Apple Pay
 						activeWallets++;
 
-						jQuery( '#sws-applepay-legacy' )
+						jQuery( '#apple-pay-button' )
 							.off( 'click.squarepay' )
 							.on( 'click.squarepay', async function ( e ) {
 								e.preventDefault();
@@ -535,10 +595,17 @@ async function attachWalletButtons(
 								);
 							} );
 					}
-				} catch (initError) {
+				} catch ( initError ) {
 					// Apple Pay genuinely not available (expected on non-Safari browsers)
-					if (!initError.message || (!initError.message.includes('not supported') && !initError.message.includes('not available'))) {
-						console.error('Apple Pay initialization error:', initError);
+					if (
+						! initError.message ||
+						( ! initError.message.includes( 'not supported' ) &&
+							! initError.message.includes( 'not available' ) )
+					) {
+						console.error(
+							'Apple Pay initialization error:',
+							initError
+						);
 					}
 					walletInstances.applePay = null;
 				}
@@ -547,9 +614,10 @@ async function attachWalletButtons(
 			console.error( 'Apple Pay outer error:', error );
 			walletInstances.applePay = null;
 			// Remove active class from the Apple Pay button
-			const applePayButton = document.querySelector('#sws-applepay-legacy');
-			if (applePayButton) {
-				applePayButton.classList.remove('wallet-active');
+			const applePayButton =
+				document.querySelector( '#apple-pay-button' );
+			if ( applePayButton ) {
+				applePayButton.classList.remove( 'wallet-active' );
 			}
 		}
 	}
@@ -558,7 +626,7 @@ async function attachWalletButtons(
 	if ( SquareConfig.googlePayEnabled === 'yes' ) {
 		try {
 			const googlePayButtonContainer =
-				document.querySelector( '#sws-gpay-legacy' );
+				document.querySelector( '#google-pay-button' );
 
 			// Check if the Google Pay button is already present
 			const googlePayButtonExists = document.querySelector(
@@ -567,26 +635,31 @@ async function attachWalletButtons(
 
 			if ( googlePayButtonContainer ) {
 				// Remove active class initially
-				googlePayButtonContainer.classList.remove('wallet-active');
+				googlePayButtonContainer.classList.remove( 'wallet-active' );
 
 				if ( ! googlePayButtonExists ) {
 					try {
 						// Reuse existing instance if available
-						if (!walletInstances.googlePay) {
+						if ( ! walletInstances.googlePay ) {
 							// Google Pay requires the actual paymentRequest object
-							if (!paymentRequest || typeof paymentRequest !== 'object') {
-								console.error('Invalid payment request object for Google Pay:', paymentRequest);
+							if (
+								! paymentRequest ||
+								typeof paymentRequest !== 'object'
+							) {
+								console.error(
+									'Invalid payment request object for Google Pay:',
+									paymentRequest
+								);
 								return;
 							}
 							// Pass the paymentRequest directly without modification
-							walletInstances.googlePay = await payments.googlePay(
-								paymentRequest
-							);
+							walletInstances.googlePay =
+								await payments.googlePay( paymentRequest );
 						}
 
-						if (walletInstances.googlePay) {
+						if ( walletInstances.googlePay ) {
 							// Remove any existing click handler before attaching the new one
-							jQuery( '#sws-gpay-legacy' )
+							jQuery( '#google-pay-button' )
 								.off( 'click.squarepay' )
 								.on( 'click.squarepay', async function ( e ) {
 									e.preventDefault();
@@ -597,28 +670,41 @@ async function attachWalletButtons(
 								} );
 
 							// Attach the Google Pay button
-							await walletInstances.googlePay.attach( '#sws-gpay-legacy' );
-							googlePayButtonContainer.classList.add('wallet-active');
+							await walletInstances.googlePay.attach(
+								'#google-pay-button'
+							);
+							googlePayButtonContainer.classList.add(
+								'wallet-active'
+							);
 							googlePayButtonContainer.style.display = 'block'; // Override inline
 							activeWallets++;
 						}
-					} catch (attachError) {
+					} catch ( attachError ) {
 						// Check if it's a real availability issue or just an initialization error
-						if (!attachError.message || !attachError.message.includes('not supported')) {
-							console.error('Google Pay initialization error:', attachError);
+						if (
+							! attachError.message ||
+							! attachError.message.includes( 'not supported' )
+						) {
+							console.error(
+								'Google Pay initialization error:',
+								attachError
+							);
 							// Try to show more details about the error
-							if (attachError.statusCode) {
-								console.error('Status code:', attachError.statusCode);
+							if ( attachError.statusCode ) {
+								console.error(
+									'Status code:',
+									attachError.statusCode
+								);
 							}
-							if (attachError.errors) {
-								console.error('Errors:', attachError.errors);
+							if ( attachError.errors ) {
+								console.error( 'Errors:', attachError.errors );
 							}
 						}
 						walletInstances.googlePay = null;
 					}
-				} else if (googlePayButtonExists) {
+				} else if ( googlePayButtonExists ) {
 					// Button already exists, just mark as active
-					googlePayButtonContainer.classList.add('wallet-active');
+					googlePayButtonContainer.classList.add( 'wallet-active' );
 					googlePayButtonContainer.style.display = 'block';
 					activeWallets++;
 				}
@@ -627,9 +713,10 @@ async function attachWalletButtons(
 			console.error( 'Google Pay outer error:', error );
 			walletInstances.googlePay = null;
 			// Remove active class from the Google Pay button
-			const googlePayButton = document.querySelector('#sws-gpay-legacy');
-			if (googlePayButton) {
-				googlePayButton.classList.remove('wallet-active');
+			const googlePayButton =
+				document.querySelector( '#google-pay-button' );
+			if ( googlePayButton ) {
+				googlePayButton.classList.remove( 'wallet-active' );
 			}
 		}
 	}
@@ -638,7 +725,7 @@ async function attachWalletButtons(
 	if ( SquareConfig.afterPayEnabled === 'yes' ) {
 		try {
 			const afterPayButtonContainer =
-				document.querySelector( '#sws-afterpay-legacy' );
+				document.querySelector( '#afterpay-button' );
 			// Check for an existing Afterpay button *inside* the container
 			const afterPayButtonExists = afterPayButtonContainer
 				? afterPayButtonContainer.querySelector( '.sq-ap__button' )
@@ -646,25 +733,34 @@ async function attachWalletButtons(
 
 			if ( afterPayButtonContainer ) {
 				// Remove active class initially
-				afterPayButtonContainer.classList.remove('wallet-active');
+				afterPayButtonContainer.classList.remove( 'wallet-active' );
 				afterPayButtonContainer.style.minWidth = '240px';
 
 				if ( ! afterPayButtonExists ) {
 					try {
 						// Add event listeners to paymentRequest BEFORE creating Afterpay instance
 						// Using window-scoped functions from utils.js for proper cross-script access
-						if (paymentRequest && !paymentRequest._afterpayListenersAdded) {
+						if (
+							paymentRequest &&
+							! paymentRequest._afterpayListenersAdded
+						) {
 							paymentRequest.addEventListener(
 								'afterpay_shippingaddresschanged',
 								async ( shippingContact ) => {
-									const result = await window.handleShippingAddressChanged( shippingContact );
+									const result =
+										await window.handleShippingAddressChanged(
+											shippingContact
+										);
 									return result;
 								}
 							);
 							paymentRequest.addEventListener(
 								'afterpay_shippingoptionchanged',
 								async ( option ) => {
-									const result = await window.handleShippingOptionChanged( option );
+									const result =
+										await window.handleShippingOptionChanged(
+											option
+										);
 									return result;
 								}
 							);
@@ -672,286 +768,537 @@ async function attachWalletButtons(
 						}
 
 						// Reuse existing instance if available
-						if (!walletInstances.afterPay) {
+						if ( ! walletInstances.afterPay ) {
 							walletInstances.afterPay =
-								await payments.afterpayClearpay( paymentRequest );
+								await payments.afterpayClearpay(
+									paymentRequest
+								);
 						}
 
-						if (walletInstances.afterPay) {
+						if ( walletInstances.afterPay ) {
 							// Only attach if we haven't already
-							if (!walletInstances.afterPay._isAttached) {
-								await walletInstances.afterPay.attach( '#sws-afterpay-legacy' );
+							if ( ! walletInstances.afterPay._isAttached ) {
+								await walletInstances.afterPay.attach(
+									'#afterpay-button'
+								);
 								walletInstances.afterPay._isAttached = true;
 
 								// Add click handler to button - Afterpay's attach() does NOT add auto-tokenization
 								// We must manually call tokenize() when the user clicks
-								const afterpayButtonContainer = document.getElementById('sws-afterpay-legacy');
+								const afterpayButtonContainer =
+									document.getElementById(
+										'afterpay-button'
+									);
 
-								if (afterpayButtonContainer) {
+								if ( afterpayButtonContainer ) {
 									// Remove any existing click handlers
-									jQuery(afterpayButtonContainer).off('click.afterpay');
+									jQuery( afterpayButtonContainer ).off(
+										'click.afterpay'
+									);
 
 									// Add our click handler
-									jQuery(afterpayButtonContainer).on('click.afterpay', async function(event) {
-										// Prevent double-submission
-										if (jQuery(this).hasClass('processing')) {
-											return;
-										}
+									jQuery( afterpayButtonContainer ).on(
+										'click.afterpay',
+										async function ( event ) {
+											// Prevent double-submission
+											if (
+												jQuery( this ).hasClass(
+													'processing'
+												)
+											) {
+												return;
+											}
 
-										jQuery(this).addClass('processing');
+											jQuery( this ).addClass(
+												'processing'
+											);
 
-										try {
-											// This opens the Afterpay modal and waits for user to complete
-											const tokenResult = await walletInstances.afterPay.tokenize();
+											try {
+												// This opens the Afterpay modal and waits for user to complete
+												const tokenResult =
+													await walletInstances.afterPay.tokenize();
 
-											if (tokenResult.status === 'OK') {
-												// Process the token result
-												attachTokenToForm( tokenResult.token );
-
-												const isAfterpay = true;
-
-												// Apply the selected shipping method if one was chosen in Afterpay
-												if (window._afterpaySelectedShipping && window._afterpaySelectedShipping.id) {
-													const shippingRadio = jQuery(
-														`input[name="shipping_method[0]"][value="${window._afterpaySelectedShipping.id}"]`
+												if (
+													tokenResult.status === 'OK'
+												) {
+													// Process the token result
+													attachTokenToForm(
+														tokenResult.token
 													);
-													if (shippingRadio.length) {
-														shippingRadio.prop('checked', true);
+
+													const isAfterpay = true;
+
+													// Apply the selected shipping method if one was chosen in Afterpay
+													if (
+														window._afterpaySelectedShipping &&
+														window
+															._afterpaySelectedShipping
+															.id
+													) {
+														const shippingRadio =
+															jQuery(
+																`input[name="shipping_method[0]"][value="${ window._afterpaySelectedShipping.id }"]`
+															);
+														if (
+															shippingRadio.length
+														) {
+															shippingRadio.prop(
+																'checked',
+																true
+															);
+														}
+														// Clear the stored value
+														delete window._afterpaySelectedShipping;
 													}
-													// Clear the stored value
-													delete window._afterpaySelectedShipping;
-												}
 
-												// Ensure "Ship to a different address" is checked if we have shipping details
-												const shipToDifferentAddressCheckbox = jQuery(
-													'#ship-to-different-address-checkbox'
-												);
-												if ( shipToDifferentAddressCheckbox.length && ! shipToDifferentAddressCheckbox.is( ':checked' ) ) {
-													shipToDifferentAddressCheckbox.prop( 'checked', true );
-													jQuery( 'div.shipping_address' ).show();
-												}
+													// Ensure "Ship to a different address" is checked if we have shipping details
+													const shipToDifferentAddressCheckbox =
+														jQuery(
+															'#ship-to-different-address-checkbox'
+														);
+													if (
+														shipToDifferentAddressCheckbox.length &&
+														! shipToDifferentAddressCheckbox.is(
+															':checked'
+														)
+													) {
+														shipToDifferentAddressCheckbox.prop(
+															'checked',
+															true
+														);
+														jQuery(
+															'div.shipping_address'
+														).show();
+													}
 
-												// Extract shipping & billing from tokenResult
-												const shippingDetails =
-													tokenResult?.details?.shipping?.contact || {};
-												const billingDetails = tokenResult?.details?.billing || {};
+													// Extract shipping & billing from tokenResult
+													const shippingDetails =
+														tokenResult?.details
+															?.shipping
+															?.contact || {};
+													const billingDetails =
+														tokenResult?.details
+															?.billing || {};
 
-												const fallbackShipping = {
-													first_name: jQuery( '#shipping_first_name' ).val(),
-													last_name: jQuery( '#shipping_last_name' ).val(),
-													address_1: jQuery( '#shipping_address_1' ).val(),
-													address_2: jQuery( '#shipping_address_2' ).val(),
-													city: jQuery( '#shipping_city' ).val(),
-													state: jQuery( '#shipping_state' ).val(),
-													postcode: jQuery( '#shipping_postcode' ).val(),
-													country: jQuery( '#shipping_country' ).val(),
-													phone: jQuery( '#shipping_phone' ).val(),
-													email: jQuery( '#billing_email' ).val(),
-												};
-												const fallbackBilling = {
-													first_name: jQuery( '#billing_first_name' ).val(),
-													last_name: jQuery( '#billing_last_name' ).val(),
-													address_1: jQuery( '#billing_address_1' ).val(),
-													address_2: jQuery( '#billing_address_2' ).val(),
-													city: jQuery( '#billing_city' ).val(),
-													state: jQuery( '#billing_state' ).val(),
-													postcode: jQuery( '#billing_postcode' ).val(),
-													country: jQuery( '#billing_country' ).val(),
-													phone: jQuery( '#billing_phone' ).val(),
-													email: jQuery( '#billing_email' ).val(),
-												};
+													const fallbackShipping = {
+														first_name: jQuery(
+															'#shipping_first_name'
+														).val(),
+														last_name: jQuery(
+															'#shipping_last_name'
+														).val(),
+														address_1: jQuery(
+															'#shipping_address_1'
+														).val(),
+														address_2: jQuery(
+															'#shipping_address_2'
+														).val(),
+														city: jQuery(
+															'#shipping_city'
+														).val(),
+														state: jQuery(
+															'#shipping_state'
+														).val(),
+														postcode:
+															jQuery(
+																'#shipping_postcode'
+															).val(),
+														country:
+															jQuery(
+																'#shipping_country'
+															).val(),
+														phone: jQuery(
+															'#shipping_phone'
+														).val(),
+														email: jQuery(
+															'#billing_email'
+														).val(),
+													};
+													const fallbackBilling = {
+														first_name: jQuery(
+															'#billing_first_name'
+														).val(),
+														last_name:
+															jQuery(
+																'#billing_last_name'
+															).val(),
+														address_1:
+															jQuery(
+																'#billing_address_1'
+															).val(),
+														address_2:
+															jQuery(
+																'#billing_address_2'
+															).val(),
+														city: jQuery(
+															'#billing_city'
+														).val(),
+														state: jQuery(
+															'#billing_state'
+														).val(),
+														postcode:
+															jQuery(
+																'#billing_postcode'
+															).val(),
+														country:
+															jQuery(
+																'#billing_country'
+															).val(),
+														phone: jQuery(
+															'#billing_phone'
+														).val(),
+														email: jQuery(
+															'#billing_email'
+														).val(),
+													};
 
-												// Transform shipping contact
-												const shippingContact = transformContact(
-													shippingDetails,
-													isAfterpay,
-													fallbackShipping
-												);
-
-												// Transform billing contact
-												let billingContact = transformContact(
-													billingDetails,
-													isAfterpay,
-													fallbackBilling
-												);
-
-												// If billing is incomplete, prioritize WooCommerce billing fields
-												if ( ! isBillingComplete( billingContact ) ) {
-													// First try WooCommerce billing form fields directly
-													const wooCommerceBilling = transformContact(
-														{},  // No Afterpay data - use fallback only
-														isAfterpay,
-														fallbackBilling  // Use WooCommerce BILLING form fields
-													);
-
-													// Only use shipping as last resort if WooCommerce billing is also empty
-													if ( ! isBillingComplete( wooCommerceBilling ) ) {
-														const shippingAsBilling = transformContact(
+													// Transform shipping contact
+													const shippingContact =
+														transformContact(
 															shippingDetails,
 															isAfterpay,
-															fallbackBilling  // Still use billing fallback, not shipping
+															fallbackShipping
 														);
-														billingContact = {
-															...shippingAsBilling,
-															email:
-																billingContact.email ||
-																shippingAsBilling.email ||
-																shippingDetails.email,
+
+													// Transform billing contact
+													let billingContact =
+														transformContact(
+															billingDetails,
+															isAfterpay,
+															fallbackBilling
+														);
+
+													// If billing is incomplete, prioritize WooCommerce billing fields
+													if (
+														! isBillingComplete(
+															billingContact
+														)
+													) {
+														// First try WooCommerce billing form fields directly
+														const wooCommerceBilling =
+															transformContact(
+																{}, // No Afterpay data - use fallback only
+																isAfterpay,
+																fallbackBilling // Use WooCommerce BILLING form fields
+															);
+
+														// Only use shipping as last resort if WooCommerce billing is also empty
+														if (
+															! isBillingComplete(
+																wooCommerceBilling
+															)
+														) {
+															const shippingAsBilling =
+																transformContact(
+																	shippingDetails,
+																	isAfterpay,
+																	fallbackBilling // Still use billing fallback, not shipping
+																);
+															billingContact = {
+																...shippingAsBilling,
+																email:
+																	billingContact.email ||
+																	shippingAsBilling.email ||
+																	shippingDetails.email,
+															};
+														} else {
+															// Use WooCommerce billing as primary fallback
+															billingContact = {
+																...wooCommerceBilling,
+																email:
+																	billingContact.email ||
+																	wooCommerceBilling.email,
+															};
+														}
+													}
+
+													// Verify buyer for SCA compliance (3D Secure) - Afterpay.
+													// MUST use the live payment-request total (VAT inclusive,
+													// matching what Clearpay created its checkout with), not the
+													// stale SquareConfig.orderTotal which is localized as 0 and
+													// triggers "Amount on the request does not match the
+													// checkout amount" at completion.
+													const afterpayOrderTotal =
+														typeof window.getPaymentRequestTotal ===
+														'function'
+															? await window.getPaymentRequestTotal()
+															: SquareConfig.orderTotal ||
+															  '0.00';
+													const afterpayVerificationDetails =
+														{
+															intent: 'CHARGE',
+															amount: afterpayOrderTotal,
+															currencyCode:
+																SquareConfig.currency ||
+																'USD',
+															billingContact: {
+																givenName:
+																	billingContact.givenName ||
+																	'',
+																familyName:
+																	billingContact.familyName ||
+																	'',
+																email:
+																	billingContact.email ||
+																	'',
+																phone:
+																	billingContact.phone ||
+																	'',
+																country:
+																	billingContact.countryCode ||
+																	'',
+																region:
+																	billingContact.state ||
+																	'',
+																city:
+																	billingContact.city ||
+																	'',
+																postalCode:
+																	billingContact.postalCode ||
+																	'',
+																addressLines:
+																	billingContact.addressLines ||
+																	[],
+															},
 														};
-													} else {
-														// Use WooCommerce billing as primary fallback
-														billingContact = {
-															...wooCommerceBilling,
-															email: billingContact.email || wooCommerceBilling.email,
-														};
+
+													try {
+														const verificationResult =
+															await payments.verifyBuyer(
+																tokenResult.token,
+																afterpayVerificationDetails
+															);
+														if (
+															verificationResult &&
+															verificationResult.token
+														) {
+															attachVerificationTokenToForm(
+																verificationResult.token
+															);
+														}
+													} catch ( verifyError ) {
+														console.error(
+															'Afterpay buyer verification failed:',
+															verifyError
+														);
+														// Continue anyway for non-SCA regions, but log the error
 													}
-												}
 
-												// Verify buyer for SCA compliance (3D Secure) - Afterpay
-												const afterpayOrderTotal = SquareConfig.orderTotal || '0.00';
-												const afterpayVerificationDetails = {
-													intent: 'CHARGE',
-													amount: afterpayOrderTotal,
-													currencyCode: SquareConfig.currency || 'USD',
-													billingContact: {
-														givenName: billingContact.givenName || '',
-														familyName: billingContact.familyName || '',
-														email: billingContact.email || '',
-														phone: billingContact.phone || '',
-														country: billingContact.countryCode || '',
-														region: billingContact.state || '',
-														city: billingContact.city || '',
-														postalCode: billingContact.postalCode || '',
-														addressLines: billingContact.addressLines || [],
-													},
-												};
+													// Update shipping fields only if the wallet returned an
+													// actual shipping ADDRESS and the existing one is
+													// incomplete. Clearpay/Afterpay tokens often have no
+													// shipping address; writing empty strings here used to
+													// wipe the buyer's address and block checkout. Only ever
+													// set a field when the wallet supplied a non-empty value
+													// (setFieldIfPresent never blanks an existing value).
+													const afterpayHasShippingAddress =
+														Array.isArray(
+															shippingContact.addressLines
+														) &&
+														shippingContact
+															.addressLines[ 0 ];
 
-												try {
-													const verificationResult = await payments.verifyBuyer(
-														tokenResult.token,
-														afterpayVerificationDetails
-													);
-													if ( verificationResult && verificationResult.token ) {
-														attachVerificationTokenToForm( verificationResult.token );
-													}
-												} catch ( verifyError ) {
-													console.error( 'Afterpay buyer verification failed:', verifyError );
-													// Continue anyway for non-SCA regions, but log the error
-												}
+													const shouldUpdateShippingAfterpay =
+														typeof needsShipping !==
+															'undefined' &&
+														needsShipping &&
+														afterpayHasShippingAddress &&
+														! isExistingShippingComplete();
 
-												// Update shipping fields only if existing shipping is incomplete
-												const shouldUpdateShippingAfterpay = typeof needsShipping !== 'undefined' && needsShipping && ! isExistingShippingComplete();
-
-												if ( shouldUpdateShippingAfterpay ) {
-													jQuery( '#shipping_first_name' ).val(
-														shippingContact.givenName || ''
-													);
-													jQuery( '#shipping_last_name' ).val(
-														shippingContact.familyName || ''
-													);
-													jQuery( '#shipping_company' ).val( '' );
-													jQuery( '#shipping_address_1' ).val(
-														shippingContact.addressLines[ 0 ] || ''
-													);
-													jQuery( '#shipping_address_2' ).val(
-														shippingContact.addressLines[ 1 ] || ''
-													);
-													jQuery( '#shipping_city' ).val(
-														shippingContact.city || ''
-													);
-													jQuery( '#shipping_state' ).val(
-														shippingContact.state || ''
-													);
-													jQuery( '#shipping_postcode' ).val(
-														shippingContact.postalCode || ''
-													);
-													jQuery( '#shipping_country' ).val(
-														shippingContact.countryCode || ''
-													);
-													jQuery( '#shipping_phone' ).val(
-														shippingContact.phone || ''
-													);
-												}
-
-												// Only update billing fields if existing billing is incomplete
-												const shouldUpdateBillingAfterpay = ! isExistingBillingComplete();
-
-												if ( shouldUpdateBillingAfterpay ) {
-													// Update billing fields
-													jQuery( '#billing_country' )
-														.val( billingContact.countryCode || '' )
-														.trigger( 'change' );
-												}
-
-												// Give WooCommerce time to repopulate state dropdown
-												setTimeout( function () {
-													if ( shouldUpdateBillingAfterpay ) {
-														jQuery( '#billing_state' )
-															.val( billingContact.state || '' )
-															.trigger( 'change' );
-
-														jQuery( '#billing_first_name' ).val(
-															billingContact.givenName || ''
+													if (
+														shouldUpdateShippingAfterpay
+													) {
+														setFieldIfPresent(
+															'#shipping_first_name',
+															shippingContact.givenName
 														);
-														jQuery( '#billing_last_name' ).val(
-															billingContact.familyName || ''
+														setFieldIfPresent(
+															'#shipping_last_name',
+															shippingContact.familyName
 														);
-														jQuery( '#billing_company' ).val( '' );
-														jQuery( '#billing_address_1' ).val(
-															billingContact.addressLines[ 0 ] || ''
+														setFieldIfPresent(
+															'#shipping_address_1',
+															shippingContact
+																.addressLines[ 0 ]
 														);
-														jQuery( '#billing_address_2' ).val(
-															billingContact.addressLines[ 1 ] || ''
+														setFieldIfPresent(
+															'#shipping_address_2',
+															shippingContact
+																.addressLines[ 1 ]
 														);
-														jQuery( '#billing_city' ).val( billingContact.city || '' );
-														jQuery( '#billing_postcode' ).val(
-															billingContact.postalCode || ''
+														setFieldIfPresent(
+															'#shipping_city',
+															shippingContact.city
 														);
-														jQuery( '#billing_phone' ).val(
-															billingContact.phone || ''
+														setFieldIfPresent(
+															'#shipping_state',
+															shippingContact.state
 														);
-														jQuery( '#billing_email' ).val(
-															billingContact.email || ''
+														setFieldIfPresent(
+															'#shipping_postcode',
+															shippingContact.postalCode
+														);
+														setFieldIfPresent(
+															'#shipping_country',
+															shippingContact.countryCode
+														);
+														setFieldIfPresent(
+															'#shipping_phone',
+															shippingContact.phone
 														);
 													}
 
-													// Submit the checkout form
-													// Handle both checkout and pay-for-order forms
-													const $form = jQuery( 'form.checkout, form#order_review' );
-													$form.trigger( 'submit' );
-												}, 100 );
-											} else if (tokenResult.status === 'CANCEL') {
-												// User cancelled, don't show error
-											} else {
+													// Only update billing fields if existing billing is incomplete
+													const shouldUpdateBillingAfterpay =
+														! isExistingBillingComplete();
+
+													if (
+														shouldUpdateBillingAfterpay &&
+														billingContact.countryCode
+													) {
+														// Only change country when the wallet actually
+														// supplied one — triggering 'change' with an empty
+														// value resets the state dropdown and can wipe the
+														// buyer's billing details.
+														jQuery(
+															'#billing_country'
+														)
+															.val(
+																billingContact.countryCode
+															)
+															.trigger(
+																'change'
+															);
+													}
+
+													// Give WooCommerce time to repopulate state dropdown
+													setTimeout( function () {
+														if (
+															shouldUpdateBillingAfterpay
+														) {
+															// Never blank existing values; only fill fields
+															// the wallet actually provided.
+															if (
+																billingContact.state
+															) {
+																jQuery(
+																	'#billing_state'
+																)
+																	.val(
+																		billingContact.state
+																	)
+																	.trigger(
+																		'change'
+																	);
+															}
+
+															setFieldIfPresent(
+																'#billing_first_name',
+																billingContact.givenName
+															);
+															setFieldIfPresent(
+																'#billing_last_name',
+																billingContact.familyName
+															);
+															setFieldIfPresent(
+																'#billing_address_1',
+																billingContact
+																	.addressLines[ 0 ]
+															);
+															setFieldIfPresent(
+																'#billing_address_2',
+																billingContact
+																	.addressLines[ 1 ]
+															);
+															setFieldIfPresent(
+																'#billing_city',
+																billingContact.city
+															);
+															setFieldIfPresent(
+																'#billing_postcode',
+																billingContact.postalCode
+															);
+															setFieldIfPresent(
+																'#billing_phone',
+																billingContact.phone
+															);
+															setFieldIfPresent(
+																'#billing_email',
+																billingContact.email
+															);
+														}
+
+														// Submit the checkout form
+														// Handle both checkout and pay-for-order forms
+														const $form = jQuery(
+															'form.checkout, form#order_review'
+														);
+														$form.trigger(
+															'submit'
+														);
+													}, 100 );
+												} else if (
+													tokenResult.status ===
+													'CANCEL'
+												) {
+													// User cancelled, don't show error
+												} else {
+													clearStoredTokens();
+													const errorMessage =
+														tokenResult.errors
+															? tokenResult.errors
+																	.map(
+																		( e ) =>
+																			e.message ||
+																			e
+																	)
+																	.join(
+																		', '
+																	)
+															: 'Unknown error';
+													logPaymentError(
+														`Afterpay payment failed: ${ errorMessage }`
+													);
+												}
+											} catch ( error ) {
 												clearStoredTokens();
-												const errorMessage = tokenResult.errors
-													? tokenResult.errors.map(e => e.message || e).join(', ')
-													: 'Unknown error';
-												logPaymentError(`Afterpay payment failed: ${errorMessage}`);
+												logPaymentError(
+													`Afterpay error: ${
+														error.message ||
+														'Unknown error'
+													}`
+												);
+											} finally {
+												// Remove processing class
+												jQuery(
+													afterpayButtonContainer
+												).removeClass( 'processing' );
 											}
-										} catch (error) {
-											clearStoredTokens();
-											logPaymentError(`Afterpay error: ${error.message || 'Unknown error'}`);
-										} finally {
-											// Remove processing class
-											jQuery(afterpayButtonContainer).removeClass('processing');
 										}
-									});
+									);
 								}
 							}
-							afterPayButtonContainer.classList.add('wallet-active');
+							afterPayButtonContainer.classList.add(
+								'wallet-active'
+							);
 							afterPayButtonContainer.style.display = 'block'; // Override inline
 							activeWallets++;
 						}
-					} catch (initError) {
-						if (!initError.message || !initError.message.includes('not available')) {
-							console.error('Afterpay initialization error:', initError);
+					} catch ( initError ) {
+						if (
+							! initError.message ||
+							! initError.message.includes( 'not available' )
+						) {
+							console.error(
+								'Afterpay initialization error:',
+								initError
+							);
 						}
 						walletInstances.afterPay = null;
 					}
-				} else if (afterPayButtonExists) {
+				} else if ( afterPayButtonExists ) {
 					// Button already exists, just mark as active
-					afterPayButtonContainer.classList.add('wallet-active');
+					afterPayButtonContainer.classList.add( 'wallet-active' );
 					afterPayButtonContainer.style.display = 'block';
 					activeWallets++;
 				}
@@ -960,117 +1307,24 @@ async function attachWalletButtons(
 			console.error( 'Afterpay outer error:', error );
 			walletInstances.afterPay = null;
 			// Remove active class from the Afterpay button
-			const afterPayButton = document.querySelector('#sws-afterpay-legacy');
-			if (afterPayButton) {
-				afterPayButton.classList.remove('wallet-active');
-			}
-		}
-	}
-
-	// Cash App Pay Initialization
-	if ( SquareConfig.cashAppPayEnabled === 'yes' ) {
-		try {
-			const cashAppPayButtonContainer =
-				document.querySelector( '#sws-cashapp-legacy' );
-
-			if ( cashAppPayButtonContainer ) {
-				// Remove active class initially
-				cashAppPayButtonContainer.classList.remove('wallet-active');
-
-				// Check if button already exists
-				const cashAppPayButtonExists = cashAppPayButtonContainer.querySelector( '[data-cashapp-button]' );
-
-				if ( ! cashAppPayButtonExists ) {
-					try {
-						// Reuse existing instance if available
-						if (!walletInstances.cashAppPay) {
-							// Cash App Pay requires redirectURL for mobile flow
-							const redirectURL = window.location.href;
-							const referenceId = `order-${Date.now()}`;
-
-							walletInstances.cashAppPay = await payments.cashAppPay(
-								paymentRequest,
-								{
-									redirectURL,
-									referenceId,
-								}
-							);
-						}
-
-						if (walletInstances.cashAppPay) {
-							// Attach the Cash App Pay button with styling options
-							await walletInstances.cashAppPay.attach( '#sws-cashapp-legacy', {
-								shape: 'semiround',
-								width: 'static',
-								size: 'medium',
-								theme: 'dark',
-							} );
-
-							// Add tokenization event listener for Cash App Pay
-							walletInstances.cashAppPay.addEventListener('ontokenization', async function(event) {
-								const { tokenResult, error } = event.detail;
-
-								if (error) {
-									console.error('Cash App Pay tokenization error:', error);
-									clearStoredTokens();
-									logPaymentError(`Cash App Pay error: ${error.message || 'Unknown error'}`);
-									return;
-								}
-
-								if (tokenResult && tokenResult.status === 'OK') {
-									// Process the token result using existing handler
-									await handleTokenizationAndVerification(
-										walletInstances.cashAppPay,
-										'Cash App Pay'
-									);
-								} else if (tokenResult && tokenResult.status !== 'Cancel') {
-									clearStoredTokens();
-									const errorMessage = tokenResult.errors
-										? tokenResult.errors.map(e => e.message || e).join(', ')
-										: 'Unknown error';
-									logPaymentError(`Cash App Pay payment failed: ${errorMessage}`);
-								}
-							});
-
-							cashAppPayButtonContainer.classList.add('wallet-active');
-							cashAppPayButtonContainer.style.display = 'block';
-							activeWallets++;
-						}
-					} catch (initError) {
-						if (!initError.message || (!initError.message.includes('not supported') && !initError.message.includes('not available'))) {
-							console.error('Cash App Pay initialization error:', initError);
-						}
-						walletInstances.cashAppPay = null;
-					}
-				} else if (cashAppPayButtonExists) {
-					// Button already exists, just mark as active
-					cashAppPayButtonContainer.classList.add('wallet-active');
-					cashAppPayButtonContainer.style.display = 'block';
-					activeWallets++;
-				}
-			}
-		} catch ( error ) {
-			console.error( 'Cash App Pay outer error:', error );
-			walletInstances.cashAppPay = null;
-			// Remove active class from the Cash App Pay button
-			const cashAppPayButton = document.querySelector('#sws-cashapp-legacy');
-			if (cashAppPayButton) {
-				cashAppPayButton.classList.remove('wallet-active');
+			const afterPayButton = document.querySelector( '#afterpay-button' );
+			if ( afterPayButton ) {
+				afterPayButton.classList.remove( 'wallet-active' );
 			}
 		}
 	}
 
 	// Show the wallet container only if at least one wallet was successfully initialized
-	if (activeWallets > 0) {
-		walletContainers.forEach(container => {
-			container.classList.add('has-wallets');
-			container.style.display = 'block'; // Override the initial hidden state
-		});
+	if ( activeWallets > 0 ) {
+		walletContainers.forEach( ( container ) => {
+			container.classList.add( 'has-wallets' );
+			container.style.display = 'flex'; // Override the initial hidden state
+		} );
 	} else {
 		// Ensure containers stay hidden
-		walletContainers.forEach(container => {
+		walletContainers.forEach( ( container ) => {
 			container.style.display = 'none';
-		});
+		} );
 	}
 }
 
@@ -1095,6 +1349,6 @@ function updateWooCommerceShippingFields( shipping ) {
 }
 
 // Cleanup on page unload
-jQuery( window ).on( 'beforeunload', function() {
+jQuery( window ).on( 'beforeunload', function () {
 	cleanupWalletInstances();
-});
+} );

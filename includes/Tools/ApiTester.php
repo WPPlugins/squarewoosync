@@ -1,16 +1,15 @@
 <?php
-
 namespace Pixeldev\SquareWooSync\Tools;
 
 use Pixeldev\SquareWooSync\Square\SquareHelper;
 
 if (!defined('ABSPATH')) {
-    exit;
+    exit; // Exit if accessed directly
 }
 
 /**
- * Helper for running arbitrary Square API requests using the stored access token.
- * Powers the Tools → API Tester page.
+ * Simple helper for running arbitrary Square API requests
+ * using the stored access token.
  */
 class ApiTester
 {
@@ -27,6 +26,8 @@ class ApiTester
      * @param string      $endpoint Endpoint beginning with `/`.
      * @param string      $method   HTTP verb.
      * @param string|null $body     Raw JSON body or null.
+     *
+     * @return array{success:bool,data?:mixed,error?:string}
      */
     public function run_request(string $endpoint, string $method = 'GET', ?string $body = null): array
     {

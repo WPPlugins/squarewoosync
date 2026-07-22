@@ -3,6 +3,7 @@
 namespace Pixeldev\SquareWooSync\Payments\Blocks;
 
 use Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType;
+use Pixeldev\SquareWooSync\Payments\SquareCardManager;
 
 final class WC_SquareSync_Gateway_Blocks_Support extends AbstractPaymentMethodType
 {
@@ -112,12 +113,13 @@ final class WC_SquareSync_Gateway_Blocks_Support extends AbstractPaymentMethodTy
         'locationId' => $locationId,
         'enable_google_pay' => $this->gateway->get_option('enable_google_pay'),
         'enable_apple_pay' => $this->gateway->get_option('enable_apple_pay'),
-        'enable_after_pay' => $this->gateway->get_option('enable_after_pay'),
-        'enable_cash_app_pay' => $this->gateway->get_option('enable_cash_app_pay'),
+        'enable_after_pay' => 'no', // Afterpay / Clearpay is a Pro feature.
+        'wallet_collect_shipping' => $this->gateway->get_option('wallet_collect_shipping', 'yes'),
         'general_error'            => __('An error occurred, please try again or try an alternate form of payment.', 'woocommerce-square'),
         'ajax_url'                 => \WC_AJAX::get_endpoint('%%endpoint%%'),
         'process_checkout_nonce'   => wp_create_nonce('woocommerce-process_checkout'),
-        'hasSubscription' => $force_save_payment_method
+        'hasSubscription' => $force_save_payment_method,
+        'saved_cards' => is_user_logged_in() ? (new SquareCardManager())->list_cards(get_current_user_id()) : [],
       );
     }
 

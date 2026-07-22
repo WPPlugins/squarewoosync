@@ -2,6 +2,8 @@
 
 namespace Pixeldev\SquareWooSync\Woo;
 
+use Pixeldev\SquareWooSync\Common\Helpers;
+
 if (!defined('ABSPATH')) {
   exit;
 }
@@ -131,7 +133,7 @@ class ValidateWooProduct
           $reasons[] = 'Variation "' . $variation->get_name() . '" is tracking stock but has no quantity set.';
         }
         foreach ($variation->get_variation_attributes() as $attr_value) {
-          if (empty($attr_value) || strtolower($attr_value) === 'any') {
+          if ($attr_value === '' || $attr_value === null || strtolower((string) $attr_value) === 'any') {
             $reasons[] = 'Variation "' . $variation->get_name() . '" has an attribute set to "any" or empty.';
           }
         }
@@ -161,17 +163,18 @@ class ValidateWooProduct
       }
 
       foreach ($image_ids as $id) {
+        $image_desc = Helpers::get_image_description($id, $product);
         $file = get_attached_file($id);
         if (!$file || !file_exists($file)) {
-          $reasons[] = "Image attachment ID {$id} is missing or file does not exist.";
+          $reasons[] = "Image {$image_desc} is missing or file does not exist.";
           continue;
         }
         if (filesize($file) > 250 * 1024 * 1024) {
-          $reasons[] = "Image attachment ID {$id} exceeds 250MB and will be skipped.";
+          $reasons[] = "Image {$image_desc} exceeds 250MB and will be skipped.";
         }
         $mime = wp_check_filetype($file)['type'];
         if (!in_array($mime, ['image/jpeg', 'image/pjpeg', 'image/png', 'image/gif'], true)) {
-          $reasons[] = "Image attachment ID {$id} has unsupported format ($mime) and will be skipped.";
+          $reasons[] = "Image {$image_desc} has unsupported format ($mime) and will be skipped.";
         }
       }
     }
@@ -229,7 +232,7 @@ class ValidateWooProduct
       $reasons[] = 'Stock tracking enabled, but no quantity set.';
     }
     foreach ($variation->get_variation_attributes() as $value) {
-      if (empty($value) || strtolower($value) === 'any') {
+      if ($value === '' || $value === null || strtolower((string) $value) === 'any') {
         $reasons[] = 'Empty or "any" attribute found.';
       }
     }

@@ -4,25 +4,25 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInitSquareWooSyncPro
+class ComposerStaticInitSquareWooSync
 {
     public static $prefixLengthsPsr4 = array (
-        'W' => 
+        'W' =>
         array (
             'WooCommerce\\' => 12,
         ),
-        'P' => 
+        'P' =>
         array (
             'Pixeldev\\SquareWooSync\\' => 23,
         ),
     );
 
     public static $prefixDirsPsr4 = array (
-        'WooCommerce\\' => 
+        'WooCommerce\\' =>
         array (
             0 => __DIR__ . '/../..' . '/wp-content/plugins/woocommerce/includes',
         ),
-        'Pixeldev\\SquareWooSync\\' => 
+        'Pixeldev\\SquareWooSync\\' =>
         array (
             0 => __DIR__ . '/../..' . '/includes',
         ),
@@ -35,9 +35,9 @@ class ComposerStaticInitSquareWooSyncPro
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInitSquareWooSyncPro::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInitSquareWooSyncPro::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInitSquareWooSyncPro::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInitSquareWooSync::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInitSquareWooSync::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInitSquareWooSync::$classMap;
 
         }, null, ClassLoader::class);
     }

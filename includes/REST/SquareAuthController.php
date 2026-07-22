@@ -4,8 +4,7 @@
  * SquareAuthController
  *
  * REST endpoints for saving, checking and clearing the Square OAuth token.
- * Persists tokens, verifies Apple-Pay domain and provisions Square webhooks
- * via the central PAT proxy (handled by WebhookManager).
+ * Persists tokens and verifies Apple-Pay domain.
  *
  * @package Pixeldev\SquareWooSync\REST
  */
@@ -15,7 +14,6 @@ namespace Pixeldev\SquareWooSync\REST;
 use Pixeldev\SquareWooSync\Abstracts\RESTController;
 use Pixeldev\SquareWooSync\Payments\ApplePayDomainVerifier;
 use Pixeldev\SquareWooSync\Security\SquareTokenManager;
-use Pixeldev\SquareWooSync\Setup\WebhookManager;
 use Pixeldev\SquareWooSync\Square\SquareHelper;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -36,20 +34,6 @@ class SquareAuthController extends RESTController
    * @var string
    */
   protected $base = 'square';
-
-  /**
-   * Webhook events always required by the plugin.
-   *
-   * @var string[]
-   */
-  private const WEBHOOK_EVENTS = [
-    'catalog.version.updated',
-    'inventory.count.updated',
-    'customer.updated',
-    'customer.created',
-    'order.created',
-    'order.fulfillment.updated',
-  ];
 
   /**
    * Register REST routes.
@@ -129,7 +113,7 @@ class SquareAuthController extends RESTController
     $helper    = new SquareHelper();
     $resp      = $helper->square_api_request('/merchants/me', 'GET', null, $access);
 
-    $merchant_name = 'SquareSync for Woo Pro';
+    $merchant_name = 'SquareSync for Woo';
     $merchant_id   = '';
 
     if ($resp['success']) {
@@ -180,58 +164,6 @@ class SquareAuthController extends RESTController
       ],
       200
     );
-  }
-
-  // /**
-  //  * Ask the remote PAT-proxy to create missing webhooks.
-  //  *
-  //  * @param string $merchant_id Square merchant ID.
-  //  * @param string $env         live|sandbox.
-  //  * @return bool True when proxy responds 201/200.
-  //  */
-  // private function kickoff_webhook_setup(string $merchant_id, string $merchant_name, string $env): bool
-  // {
-
-  //   $callback_url = rest_url('sws/v1/square-inventory/update');
-  //   $wm           = new WebhookManager();
-
-  //   $proxy = $wm->create(
-  //     $merchant_id,
-  //     $merchant_name,
-  //     $callback_url,
-  //     self::WEBHOOK_EVENTS,
-  //     $env
-  //   );
-
-  //   if (! $proxy['success']) {
-  //     error_log('[SquareWooSync] Webhook provisioning failed: ' . ($proxy['error'] ?? 'unknown'));
-  //   }
-
-  //   /* Square (via the proxy) responded with:
-  //  * { subscription: { id: 'wbhk_...' , ... } }
-  //  */
-  //   $sub_id = $create['data']['subscription']['id'] ?? '';
-  //   if ($sub_id) {
-  //     $this->persist_webhook_id($env, $sub_id);
-  //   }
-
-  //   return $proxy['success'];
-  // }
-
-  /**
-   * Persist the subscription-ID inside the main settings array so
-   * later CRUD calls (pause/delete) can fetch it instantly.
-   *
-   * @param string $env     live|sandbox
-   * @param string $sub_id  Square subscription UUID
-   * @return void
-   */
-  private function persist_webhook_id(string $env, string $sub_id): void
-  {
-    $key       = $env === 'sandbox' ? 'webhook_id_sandbox' : 'webhook_id_live';
-    $settings  = get_option('square-woo-sync_settings', []);
-    $settings[$key] = $sub_id;
-    update_option('square-woo-sync_settings', $settings, false);
   }
 
   /* ─────────────────────────────────────────────────────────────

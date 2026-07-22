@@ -3,11 +3,12 @@
 namespace Pixeldev\SquareWooSync\Woo;
 
 use Pixeldev\SquareWooSync\Logger\Logger;
+use Pixeldev\SquareWooSync\Logger\DebugLogger;
 use Pixeldev\SquareWooSync\Square\SquareHelper;
 use Pixeldev\SquareWooSync\Woo\ValidateWooProduct;  // your custom validator
+use Pixeldev\SquareWooSync\Common\Helpers;
 
 use Automattic\WooCommerce\Utilities\NumberUtil;
-use ActionScheduler;
 
 if (!defined('ABSPATH')) {
   exit; // Exit if accessed directly
@@ -17,27 +18,22 @@ class WooImport
 {
   private $square_categories = [];
 
+  /**
+   * True once the full (paginated) Square category list has been loaded for
+   * this instance. Lets us load once and then append created categories to the
+   * local cache instead of re-fetching — avoids both pagination misses and
+   * eventual-consistency duplicates.
+   *
+   * @var bool
+   */
+  private $categories_loaded = false;
+
   public function __construct() {}
 
   public function init()
   {
-    // 1) Add multiple bulk actions
-    // 2) Handle all of them in a single method
-    add_filter('handle_bulk_actions-edit-product', [$this, 'handle_bulk_action'], 10, 3);
-
-    // 3) Admin notices
-    add_action('admin_notices', [$this, 'bulk_action_notices']);
-
-    // 4) Cron job for actual exporting
-    add_action('squarewoosync_export_bulk_products', [$this, 'squarewoosync_export_products'], 10, 2);
-
-
-
     add_action('pmxi_after_xml_import', [$this, 'wp_all_import_completed'], 10, 1);
     add_action('pmxi_saved_post', [$this, 'wp_all_import_add_meta'], 10, 3);
-    // 5) (Optional) Cron job for actual syncing from Square
-    //    You can create your own hooking logic. For demonstration only:
-    // add_action('squarewoosync_sync_bulk_products', [$this, 'squarewoosync_sync_products'], 10, 2);
   }
 
   public function wp_all_import_add_meta($post_id, $xml_node, $is_update)
@@ -108,117 +104,10 @@ class WooImport
 
 
 
-  /**
-   * -----------------------------------------------------------------
-   * (A) REGISTER THE BULK ACTIONS
-   * -----------------------------------------------------------------
-   */
-  public function register_bulk_actions($bulk_actions)
-  {
-    // Existing: Exports only the selected product IDs
-    $bulk_actions['squarewoosync_schedule_import_to_square'] = __('Export to Square', 'squarewoosync');
-
-    // NEW: Exports all products (across all pages) that match current filters
-    $bulk_actions['squarewoosync_schedule_import_to_square_all'] = __('Export to Square (All Pages)', 'squarewoosync');
-
-    // // OPTIONAL: Add two bulk actions for syncing from Square
-    // $bulk_actions['squarewoosync_schedule_sync_from_square'] = __('Sync from Square', 'squarewoosync');
-    // $bulk_actions['squarewoosync_schedule_sync_from_square_all'] = __('Sync from Square (All Pages)', 'squarewoosync');
-
-    return $bulk_actions;
-  }
 
   /**
    * -----------------------------------------------------------------
-   * (B) HANDLE BULK ACTION: DECIDE IF WE EXPORT SELECTED OR ALL
-   * -----------------------------------------------------------------
-   */
-  public function handle_bulk_action($redirect_to, $doaction, $post_ids)
-  {
-    // Identify which of the four possible actions we're handling:
-    switch ($doaction) {
-
-      /**
-       * Export: Only the selected product IDs
-       */
-      case 'squarewoosync_schedule_import_to_square':
-        // Possibly check if a job is already scheduled
-        $next_scheduled = as_next_scheduled_action('squarewoosync_export_bulk_products');
-        if ($next_scheduled) {
-          $redirect_to = add_query_arg('squarewoosync_cron_already_scheduled', '1', $redirect_to);
-          return $redirect_to;
-        }
-        // Schedule the selected products
-        $this->schedule_export_job($post_ids);
-        $redirect_to = add_query_arg('squarewoosync_cron_scheduled', '1', $redirect_to);
-        return $redirect_to;
-
-      /**
-         * Export: All matching products across all pages
-         */
-      case 'squarewoosync_schedule_import_to_square_all':
-        // If a job is running, skip
-        $next_scheduled = as_next_scheduled_action('squarewoosync_export_bulk_products');
-        if ($next_scheduled) {
-          $redirect_to = add_query_arg('squarewoosync_cron_already_scheduled', '1', $redirect_to);
-          return $redirect_to;
-        }
-        // 1) Gather all product IDs for current filter
-        $all_ids = $this->get_all_filtered_product_ids();
-        // 2) Schedule them
-        $this->schedule_export_job($all_ids);
-        $redirect_to = add_query_arg('squarewoosync_cron_scheduled', '1', $redirect_to);
-        return $redirect_to;
-
-        // /**
-        //  * Sync from Square: Only the selected product IDs
-        //  * (Placeholder example – adapt as needed)
-        //  */
-        // case 'squarewoosync_schedule_sync_from_square':
-        //   $next_scheduled = as_next_scheduled_action('squarewoosync_sync_bulk_products');
-        //   if ($next_scheduled) {
-        //     $redirect_to = add_query_arg('squarewoosync_cron_already_scheduled', '1', $redirect_to);
-        //     return $redirect_to;
-        //   }
-        //   $this->schedule_sync_job($post_ids);
-        //   $redirect_to = add_query_arg('squarewoosync_cron_scheduled', '1', $redirect_to);
-        //   return $redirect_to;
-
-        // /**
-        //  * Sync from Square: All matching products (across pages)
-        //  */
-        // case 'squarewoosync_schedule_sync_from_square_all':
-        //   $next_scheduled = as_next_scheduled_action('squarewoosync_sync_bulk_products');
-        //   if ($next_scheduled) {
-        //     $redirect_to = add_query_arg('squarewoosync_cron_already_scheduled', '1', $redirect_to);
-        //     return $redirect_to;
-        //   }
-        //   $all_ids = $this->get_all_filtered_product_ids();
-        //   $this->schedule_sync_job($all_ids);
-        //   $redirect_to = add_query_arg('squarewoosync_cron_scheduled', '1', $redirect_to);
-        //   return $redirect_to;
-    }
-
-    // If it's none of our custom actions, just return
-    return $redirect_to;
-  }
-
-  /**
-   * Add an admin notice if we used one of our actions
-   */
-  public function bulk_action_notices()
-  {
-    if (!empty($_REQUEST['squarewoosync_cron_scheduled'])) {
-      echo '<div class="notice notice-success is-dismissible"><p>' . __('Export/Sync job initiated.', 'squarewoosync') . '</p></div>';
-    }
-    if (!empty($_REQUEST['squarewoosync_cron_already_scheduled'])) {
-      echo '<div class="notice notice-warning is-dismissible"><p>' . __('A job is already running. Please wait until it finishes.', 'squarewoosync') . '</p></div>';
-    }
-  }
-
-  /**
-   * -----------------------------------------------------------------
-   * (C) SCHEDULE EXPORT (CHUNK + ACTIONSCHEDULER)
+   * (C) SCHEDULE EXPORT (CHUNK + ACTION SCHEDULER)
    * -----------------------------------------------------------------
    */
   private function schedule_export_job(array $post_ids)
@@ -230,34 +119,22 @@ class WooImport
     // Master process ID for logging
     $masterProcessId = wp_generate_uuid4();
 
-    // Chunk them up
-    $chunks = array_chunk($post_ids, 10);
-
-    // For spacing out each chunk
-    $initial_delay = 10;
-    $delay_increment = 5;
+    // Process in batches of 5 for export
+    $chunks = array_chunk($post_ids, 5);
     $batch_index = 0;
 
     foreach ($chunks as $batch) {
       $batch_index++;
       $batchProcessId = wp_generate_uuid4();
 
-      // Each chunk schedules a single action
-      as_schedule_single_action(
-        time() + $initial_delay,
-        'squarewoosync_export_bulk_products',
-        [
-          'process_id' => $batchProcessId,
-          'post_ids' => $batch,
-        ],
-        'squarewoo-sync'
-      );
+      // Add to queue immediately without delay
+      as_enqueue_async_action('sws_run_product_export_chunk', [$batchProcessId, $batch], 'square_exports');
 
       // Log scheduling
       Logger::log(
         'info',
         sprintf(
-          'Scheduled export batch #%d with %d product(s). Master Process: %s',
+          'Queued export batch #%d with %d product(s). Master Process: %s',
           $batch_index,
           count($batch),
           $masterProcessId
@@ -268,118 +145,23 @@ class WooImport
           'master_process_id' => $masterProcessId
         ]
       );
-
-      $initial_delay += $delay_increment;
     }
 
     // Final log
     Logger::log(
       'success',
       sprintf(
-        'All %d product(s) split into %d batch(es) for export. Master Process: %s',
+        'All %d product(s) queued in %d batch(es) for export. Master Process: %s',
         count($post_ids),
         $batch_index,
         $masterProcessId
       ),
       [
         'master_process_id' => $masterProcessId,
-        'total_batches' => $batch_index
+        'total_batches' => $batch_index,
+        'batch_size' => 5
       ]
     );
-  }
-
-  /**
-   * -----------------------------------------------------------------
-   * (D) SCHEDULE SYNC (CHUNK + ACTIONSCHEDULER) – OPTIONAL EXAMPLE
-   * -----------------------------------------------------------------
-   * This is a placeholder. Adapt to your actual “sync from Square” logic.
-   */
-  private function schedule_sync_job(array $post_ids)
-  {
-    if (empty($post_ids)) {
-      return;
-    }
-
-    $masterProcessId = wp_generate_uuid4();
-    $chunks = array_chunk($post_ids, 5);
-
-    $initial_delay = 10;
-    $delay_increment = 5;
-    $batch_index = 0;
-
-    foreach ($chunks as $batch) {
-      $batch_index++;
-      $batchProcessId = wp_generate_uuid4();
-
-      as_schedule_single_action(
-        time() + $initial_delay,
-        'squarewoosync_sync_bulk_products', // a separate hook for syncing
-        [
-          'process_id' => $batchProcessId,
-          'post_ids' => $batch,
-        ],
-        'squarewoo-sync'
-      );
-
-      Logger::log(
-        'info',
-        sprintf(
-          'Scheduled sync batch #%d with %d product(s). Master Process: %s',
-          $batch_index,
-          count($batch),
-          $masterProcessId
-        ),
-        [
-          'batch_index' => $batch_index,
-          'process_id' => $batchProcessId,
-          'master_process_id' => $masterProcessId
-        ]
-      );
-
-      $initial_delay += $delay_increment;
-    }
-
-    Logger::log(
-      'success',
-      sprintf(
-        'All %d product(s) split into %d batch(es) for sync. Master Process: %s',
-        count($post_ids),
-        $batch_index,
-        $masterProcessId
-      ),
-      [
-        'master_process_id' => $masterProcessId,
-        'total_batches' => $batch_index
-      ]
-    );
-  }
-
-  /**
-   * -----------------------------------------------------------------
-   * (E) GATHER ALL FILTERED PRODUCT IDS (FOR "...(All Pages)" ACTION)
-   * -----------------------------------------------------------------
-   */
-  private function get_all_filtered_product_ids()
-  {
-    // Ensure we’re on the correct screen:
-    $screen = get_current_screen();
-    if (!$screen || $screen->id !== 'edit-product') {
-      return [];
-    }
-
-    // Pull the main WP_Query from the global
-    global $wp_query;
-
-    // Copy the query vars (these include all filters applied in the admin)
-    $query_vars = $wp_query->query_vars;
-    $query_vars['posts_per_page'] = -1;
-    $query_vars['fields'] = 'ids';
-    unset($query_vars['paged']);
-    $query_vars['post_type'] = 'product';
-    $query_vars['no_found_rows'] = true;
-    $all_query = new \WP_Query($query_vars);
-
-    return $all_query->posts; // array of product IDs
   }
 
 
@@ -582,13 +364,24 @@ class WooImport
 
   private function process_products($products, $square, $exportSynced, $process_id, $fields_to_export = [])
   {
+    DebugLogger::log('EXPORT', 'process_products started', [
+      'products_count' => count($products),
+      'exportSynced' => $exportSynced,
+      'process_id' => $process_id,
+      'fields_to_export' => $fields_to_export,
+    ], 'info');
+
     $results = [
       'square_responses' => [],
       'failures' => [],
     ];
 
     try {
+      DebugLogger::log('EXPORT', 'Fetching Square item options...', [], 'info');
       $square_item_options = $this->fetch_square_item_options($square);
+      DebugLogger::log('EXPORT', 'Square item options fetched', [
+        'options_count' => count($square_item_options),
+      ], 'info');
 
       $square_data = [
         'idempotency_key' => wp_generate_uuid4(),
@@ -605,8 +398,18 @@ class WooImport
         $product_id = $product->get_id();
         $product_name = $product->get_name();
 
+        DebugLogger::log('EXPORT', 'Processing product', [
+          'product_id' => $product_id,
+          'product_name' => $product_name,
+          'product_type' => $product->get_type(),
+          'product_sku' => $product->get_sku(),
+        ], 'info');
+
         // If not re-exporting synced products, skip them
         if (!$exportSynced && get_post_meta($product_id, 'square_product_id', true)) {
+          DebugLogger::log('EXPORT', 'Skipping already synced product', [
+            'product_id' => $product_id,
+          ], 'info');
           continue;
         }
 
@@ -614,10 +417,27 @@ class WooImport
         $fields_core      = array_diff_key($fields_to_export, ['images' => true]);
         $image_only_field = ['images' => true];
 
+        DebugLogger::log('EXPORT', 'Validating product', [
+          'product_id' => $product_id,
+          'fields_core' => $fields_core,
+        ], 'info');
+
         $check_core  = $validator->validateProduct($product_id, $fields_core);
         $image_check = $validator->validateProduct($product_id, $image_only_field);
 
+        DebugLogger::log('EXPORT', 'Validation results', [
+          'product_id' => $product_id,
+          'core_success' => $check_core['success'],
+          'core_reasons' => $check_core['reasons'] ?? [],
+          'image_success' => $image_check['success'],
+          'image_reasons' => $image_check['reasons'] ?? [],
+        ], $check_core['success'] ? 'info' : 'warning');
+
         if (!$check_core['success']) {               // critical data failed → skip
+          DebugLogger::log('EXPORT', 'Product validation failed - skipping', [
+            'product_id' => $product_id,
+            'reasons' => $check_core['reasons'],
+          ], 'error');
           $results['failures'][] = [
             'product_id' => $product_id,
             'title'      => $product_name,
@@ -633,8 +453,16 @@ class WooImport
 
         // Format for Square
         try {
+          DebugLogger::log('EXPORT', 'Formatting product for Square', [
+            'product_id' => $product_id,
+          ], 'info');
+
           $formatted = $this->format_product_for_square($product, $square_item_options, $square, $process_id, $fields_to_export);
+
           if ($formatted === null) {
+            DebugLogger::log('EXPORT', 'format_product_for_square returned null', [
+              'product_id' => $product_id,
+            ], 'error');
             $results['failures'][] = [
               'product_id' => $product_id,
               'title' => $product_name,
@@ -642,8 +470,22 @@ class WooImport
             ];
             continue;
           }
+
+          DebugLogger::log('EXPORT', 'Product formatted successfully', [
+            'product_id' => $product_id,
+            'formatted_type' => $formatted['type'] ?? 'unknown',
+            'formatted_id' => $formatted['id'] ?? 'N/A',
+            'has_variations' => isset($formatted['item_data']['variations']) ? count($formatted['item_data']['variations']) : 0,
+          ], 'success');
+
           $batch['objects'][] = $formatted;
         } catch (\Exception $ex) {
+          DebugLogger::log('EXPORT', 'Exception during formatting', [
+            'product_id' => $product_id,
+            'exception_message' => $ex->getMessage(),
+            'exception_file' => $ex->getFile(),
+            'exception_line' => $ex->getLine(),
+          ], 'error');
           $results['failures'][] = [
             'product_id' => $product_id,
             'title' => $product_name,
@@ -654,9 +496,54 @@ class WooImport
       }
 
       if (!empty($batch['objects'])) {
+        DebugLogger::log('EXPORT', 'Preparing batch for Square API', [
+          'objects_count' => count($batch['objects']),
+        ], 'info');
+
+        // Clean duplicate custom attributes before adding to square_data
+        foreach ($batch['objects'] as $idx => &$obj) {
+          // Check for custom_attribute_values inside item_data for ITEM objects
+          if ($obj['type'] === 'ITEM' && isset($obj['item_data']['custom_attribute_values']) && is_array($obj['item_data']['custom_attribute_values'])) {
+            $seen_defs = [];
+            $filtered_attrs = [];
+
+            foreach ($obj['item_data']['custom_attribute_values'] as $attr) {
+              $def_id = $attr['custom_attribute_definition_id'] ?? '';
+              if ($def_id && !isset($seen_defs[$def_id])) {
+                $filtered_attrs[] = $attr;
+                $seen_defs[$def_id] = true;
+              }
+            }
+
+            // Always set the filtered attributes to ensure no duplicates
+            $obj['item_data']['custom_attribute_values'] = $filtered_attrs;
+          }
+        }
+        unset($obj); // Break the reference
+
         $square_data['batches'][] = $batch;
+
+        DebugLogger::log('EXPORT', 'Sending batch-upsert to Square API', [
+          'idempotency_key' => $square_data['idempotency_key'],
+          'batches_count' => count($square_data['batches']),
+          'total_objects' => count($batch['objects']),
+        ], 'info');
+
         $response = $square->square_api_request('/catalog/batch-upsert', 'POST', $square_data);
+
+        DebugLogger::log('EXPORT', 'Square API response received', [
+          'success' => $response['success'] ?? false,
+          'has_error' => isset($response['error']),
+          'error' => $response['error'] ?? null,
+          'has_data' => isset($response['data']),
+          'response_keys' => is_array($response) ? array_keys($response) : 'not_array',
+        ], $response['success'] ? 'success' : 'error');
+
         if ($response['success'] === false) {
+          DebugLogger::log('EXPORT', 'Square batch-upsert failed', [
+            'error' => $response['error'],
+            'full_response' => $response,
+          ], 'error');
           return new \WP_Error(
             'process_failed',
             __('Square batch-upsert failed: ', 'squarewoosync') . $response['error']
@@ -664,13 +551,28 @@ class WooImport
         }
 
         // Update local meta
+        DebugLogger::log('EXPORT', 'Updating WC product with Square IDs', [], 'info');
         $this->update_wc_product_with_square_ids($response);
+        DebugLogger::log('EXPORT', 'WC product meta updated', [], 'success');
 
         $results['square_responses'][] = $response;
+      } else {
+        DebugLogger::log('EXPORT', 'No objects in batch to send', [], 'warning');
       }
+
+      DebugLogger::log('EXPORT', 'process_products completed', [
+        'failures_count' => count($results['failures']),
+        'responses_count' => count($results['square_responses']),
+      ], 'info');
 
       return $results;
     } catch (\Exception $e) {
+      DebugLogger::log('EXPORT', 'Exception in process_products', [
+        'exception_message' => $e->getMessage(),
+        'exception_file' => $e->getFile(),
+        'exception_line' => $e->getLine(),
+        'trace' => $e->getTraceAsString(),
+      ], 'error');
       return new \WP_Error(
         'process_failed',
         __('Failed to process products: ', 'squarewoosync') . $e->getMessage()
@@ -761,24 +663,82 @@ class WooImport
         }
       } elseif ($product->is_type('variable')) {
         $variation_ids = $product->get_children();
+        $synced_variations = 0;
+        $skipped_variations = 0;
+
         foreach ($variation_ids as $var_id) {
           $var_obj = wc_get_product($var_id);
+          if (!$var_obj) {
+            continue;
+          }
+
           $qty = $var_obj->get_stock_quantity();
           $sq_prod_id = $var_obj->get_meta('square_product_id', true);
+          $manages_stock = $var_obj->managing_stock();
 
-          if ($sq_prod_id && $qty !== null) {
-            $changes[] = [
-              'type' => 'PHYSICAL_COUNT',
-              'physical_count' => [
-                'catalog_object_id' => $sq_prod_id,
-                'location_id' => $location,
-                'occurred_at' => gmdate('Y-m-d\TH:i:s\Z'),
-                'state' => 'IN_STOCK',
-                'quantity' => (string) $qty,
-              ],
-            ];
+          // Log variation details for debugging
+          if (!$sq_prod_id) {
+            error_log(sprintf(
+              'Skipping inventory sync for variation %d (%s): No Square ID found',
+              $var_id,
+              $var_obj->get_name()
+            ));
+            $skipped_variations++;
+            continue;
           }
+
+          if (!$manages_stock) {
+            error_log(sprintf(
+              'Skipping inventory sync for variation %d (%s): Stock management not enabled',
+              $var_id,
+              $var_obj->get_name()
+            ));
+            $skipped_variations++;
+            continue;
+          }
+
+          // Allow syncing variations with qty=0 if stock management is enabled
+          if ($qty === null || $qty === '') {
+            error_log(sprintf(
+              'Skipping inventory sync for variation %d (%s): Stock quantity is null/empty (Square ID: %s)',
+              $var_id,
+              $var_obj->get_name(),
+              $sq_prod_id
+            ));
+            $skipped_variations++;
+            continue;
+          }
+
+          // Add to batch
+          $changes[] = [
+            'type' => 'PHYSICAL_COUNT',
+            'physical_count' => [
+              'catalog_object_id' => $sq_prod_id,
+              'location_id' => $location,
+              'occurred_at' => gmdate('Y-m-d\TH:i:s\Z'),
+              'state' => 'IN_STOCK',
+              'quantity' => (string) $qty,
+            ],
+          ];
+
+          error_log(sprintf(
+            'Queuing inventory sync for variation %d (%s): Square ID=%s, Qty=%s',
+            $var_id,
+            $var_obj->get_name(),
+            $sq_prod_id,
+            $qty
+          ));
+
+          $synced_variations++;
         }
+
+        error_log(sprintf(
+          'Inventory sync summary for product %d (%s): %d variations queued, %d skipped',
+          $product->get_id(),
+          $product->get_name(),
+          $synced_variations,
+          $skipped_variations
+        ));
       }
     }
 
@@ -789,40 +749,131 @@ class WooImport
 
   private function send_inventory_updates_to_square(SquareHelper $square, $changes)
   {
+    // When "Available" mode is on, $changes[].physical_count.quantity is in Available
+    // units (Woo's stock_quantity). Add the current Square RESERVED_FOR_SALE per
+    // (catalog, location) so the new IN_STOCK preserves Available semantics.
+    if (Helpers::is_available_stock_enabled() && !empty($changes)) {
+      $catalog_ids = [];
+      $location_ids = [];
+      foreach ($changes as $c) {
+        $pc = $c['physical_count'] ?? [];
+        if (!empty($pc['catalog_object_id'])) {
+          $catalog_ids[] = $pc['catalog_object_id'];
+        }
+        if (!empty($pc['location_id'])) {
+          $location_ids[] = $pc['location_id'];
+        }
+      }
+      $reserved_map = Helpers::fetch_reserved_for_sale_map($square, $catalog_ids, $location_ids);
+      foreach ($changes as &$c) {
+        $cid = $c['physical_count']['catalog_object_id'] ?? null;
+        $lid = $c['physical_count']['location_id'] ?? null;
+        if (!$cid || !$lid) {
+          continue;
+        }
+        $reserved = $reserved_map[$cid][$lid] ?? 0;
+        if ($reserved > 0) {
+          $c['physical_count']['quantity'] = (string) ((float) $c['physical_count']['quantity'] + $reserved);
+        }
+      }
+      unset($c);
+    }
+
     $endpoint = '/inventory/changes/batch-create';
-    $batch_size = 100;
+    $batch_size = 99;
     $chunks = array_chunk($changes, $batch_size);
 
-    foreach ($chunks as $chunk) {
+    error_log(sprintf(
+      'Sending %d inventory change(s) to Square in %d batch(es)',
+      count($changes),
+      count($chunks)
+    ));
+
+    foreach ($chunks as $batch_index => $chunk) {
+      // Mark these items as originating from WooCommerce so the returning
+      // Square webhook is skipped (prevents redundant round-trips).
+      foreach ($chunk as $change) {
+        $catalogObjectId = $change['physical_count']['catalog_object_id'] ?? null;
+        if ($catalogObjectId) {
+          set_transient('_from_woo_' . $catalogObjectId, true, 120);
+        }
+      }
+
       $payload = [
         'idempotency_key' => wp_generate_uuid4(),
         'changes' => $chunk
       ];
 
+      error_log(sprintf(
+        'Sending inventory batch %d/%d with %d change(s)',
+        $batch_index + 1,
+        count($chunks),
+        count($chunk)
+      ));
+
       $resp = $square->square_api_request($endpoint, 'POST', $payload);
       if ($resp['success']) {
-        error_log('Successfully updated inventory in Square.');
+        error_log(sprintf(
+          'Successfully updated inventory batch %d/%d in Square',
+          $batch_index + 1,
+          count($chunks)
+        ));
       } else {
-        error_log('Failed to update inventory in Square: ' . $resp['error']);
+        error_log(sprintf(
+          'Failed to update inventory batch %d/%d in Square: %s',
+          $batch_index + 1,
+          count($chunks),
+          $resp['error'] ?? 'Unknown error'
+        ));
+        // Log the specific variations that failed
+        if (isset($resp['data']['errors'])) {
+          error_log('Square API errors: ' . json_encode($resp['data']['errors']));
+        }
       }
     }
   }
 
-  private function format_product_for_square(\WC_Product $product, &$square_options, $square, $process_id, $fields_to_export = [])
+  public function format_product_for_square(\WC_Product $product, &$square_options, $square, $process_id, $fields_to_export = [])
   {
     try {
       $settings = get_option('square-woo-sync_settings', []);
       $location = $settings['location'] ?? null;
-      $unique_id = '#woo_product_' . $product->get_id() . '_' . wp_generate_uuid4();
+      // Check if we already have a temporary Square ID from a previous attempt
+      $existing_temp_id = get_post_meta($product->get_id(), '_temporary_square_id', true);
+      $product_id = $product->get_id();
+
+      // Validate the existing temp ID actually belongs to this product
+      // (prevents issues when products are duplicated and carry over old temp IDs)
+      $expected_prefix = '#woo_product_' . $product_id . '_';
+      $temp_id_valid = $existing_temp_id && strpos($existing_temp_id, $expected_prefix) === 0;
+
+      if ($temp_id_valid) {
+        $unique_id = $existing_temp_id;
+      } else {
+        // Generate new temp ID (or replace invalid one from duplicated product)
+        $unique_id = '#woo_product_' . $product_id . '_' . wp_generate_uuid4();
+        update_post_meta($product_id, '_temporary_square_id', $unique_id);
+
+        if ($existing_temp_id && !$temp_id_valid) {
+          DebugLogger::log('EXPORT', 'Replaced invalid temp ID (likely from duplicated product)', [
+            'product_id' => $product_id,
+            'old_temp_id' => $existing_temp_id,
+            'new_temp_id' => $unique_id,
+          ], 'warning');
+        }
+      }
+      
       $description = $product->get_description();
 
       if (strlen($description) > 4096) {
         $description = substr(esc_html($description), 0, 4095);
       }
 
-      update_post_meta($product->get_id(), '_temporary_square_id', $unique_id);
+      // Build custom attributes for parent product
+      $parent_custom_attrs = $this->build_square_custom_attribute_values($product, $square);
 
       $product_data = [
+
         'type' => 'ITEM',
         'id' => $unique_id,
         'present_at_all_locations' => true,
@@ -833,6 +884,11 @@ class WooImport
           'item_options' => [],
         ],
       ];
+
+      // Only add custom attributes if we have any valid ones
+      if (!empty($parent_custom_attrs)) {
+        $product_data['item_data']['custom_attribute_values'] = $parent_custom_attrs;
+      }
 
       if (!empty($fields_to_export['images'])) {
         // Upload images
@@ -848,29 +904,40 @@ class WooImport
 
       // If simple product
       if ($product->is_type('simple')) {
-        $price = $product->get_price();
-        $price_cents = (int) round((float) ($price ?? 0) * 100);
+        $decimals   = wc_get_price_decimals();                 // 0 for JPY, 2 for AUD …
+        $factor     = (int) pow(10, $decimals);
+        $price_unit = (int) round((float) $product->get_price() * $factor);
 
-        $variation_id = '#woo_var_' . $product->get_id() . '_' . wp_generate_uuid4();
+        // Check for existing variation temp ID or generate new one
+        $existing_var_temp_id = get_post_meta($product_id, '_temporary_square_variation_id', true);
+        $expected_var_prefix = '#woo_var_' . $product_id . '_';
+        $var_temp_id_valid = $existing_var_temp_id && strpos($existing_var_temp_id, $expected_var_prefix) === 0;
+
+        if ($var_temp_id_valid) {
+          $variation_id = $existing_var_temp_id;
+        } else {
+          $variation_id = '#woo_var_' . $product_id . '_' . wp_generate_uuid4();
+          update_post_meta($product_id, '_temporary_square_variation_id', $variation_id);
+        }
 
         $product_data['item_data']['variations'][] = [
           'type' => 'ITEM_VARIATION',
           'id' => $variation_id,
           'item_variation_data' => [
             'sku' => $product->get_sku(),
-            'name' => $product->get_name(),
+            'name' => 'Regular',
             'pricing_type' => 'FIXED_PRICING',
             'price_money' => [
-              'amount' => $price_cents,
+              'amount' => $price_unit,
               'currency' => get_woocommerce_currency(),
             ],
+            'upc' => $this->get_product_gtin($product),
           ],
           'present_at_all_locations' => true,
         ];
       }
       // If variable product
       elseif ($product->is_type('variable')) {
-        $skip_product = false;
         $item_options_map = [];
         $item_options_array = [];
         $variation_combinations = [];
@@ -899,10 +966,23 @@ class WooImport
           $should_skip = apply_filters('squarewoosync_skip_variation_sync', $skip_by_meta, $child_id, $variation_obj);
 
           if ($should_skip) {
+            DebugLogger::log('EXPORT', 'Skipping variation (skip_sync enabled)', [
+              'variation_id' => $child_id,
+              'sku' => $variation_obj->get_sku(),
+            ], 'info');
             continue;
           }
 
-          $price_cents = (int) round($variation_obj->get_price() * 100);
+          DebugLogger::log('EXPORT', 'Processing variation', [
+            'variation_id' => $child_id,
+            'sku' => $variation_obj->get_sku(),
+            'attributes' => $variation_obj->get_variation_attributes(),
+          ], 'info');
+
+          $decimals   = wc_get_price_decimals();                 // 0 for JPY, 2 for AUD …
+          $factor     = (int) pow(10, $decimals);
+          $price_unit = (int) round((float) $variation_obj->get_price() * $factor);
+
           $variation_temp_id = '#woo_var_' . $child_id . '_' . wp_generate_uuid4();
           update_post_meta($child_id, '_temporary_square_id', $variation_temp_id);
 
@@ -913,7 +993,7 @@ class WooImport
             // Variation image
             $var_image_ids = [];
             $main_img_id = $variation_obj->get_image_id();
-            if ($main_img_id && $this->is_valid_image($main_img_id)) { // ⇠ NEW check
+            if ($main_img_id && $this->is_valid_image($main_img_id, true, $variation_obj)) { // ⇠ NEW check
               $sq_img_id = $this->upload_image_to_square($main_img_id, $square, false);
               if ($sq_img_id) {
                 $var_image_ids[] = $sq_img_id;
@@ -930,11 +1010,15 @@ class WooImport
 
             $term_name = $term ? $term->name : $attr_value;
 
+            DebugLogger::log('EXPORT', 'Getting Square option ID for attribute', [
+              'variation_id' => $child_id,
+              'attr_key' => $attr_key,
+              'attr_label' => $attr_label,
+              'term_name' => $term_name,
+              'attr_value_raw' => $attr_value,
+            ], 'info');
+
             $sq_option_id = $this->get_square_option_id($attr_label, $square_options, $square, $term_name);
-            if (!$sq_option_id) {
-              $skip_product = true;
-              break;
-            }
             if (!isset($item_options_map[$attr_label])) {
               $item_options_map[$attr_label] = $sq_option_id;
               $item_options_array[] = [
@@ -943,10 +1027,6 @@ class WooImport
             }
 
             $sq_option_val_id = $this->get_square_option_value_id($sq_option_id, $term_name, $square_options, $square);
-            if (!$sq_option_val_id) {
-              $skip_product = true;
-              break;
-            }
 
             $variation_options[] = [
               'item_option_id' => $sq_option_id,
@@ -954,24 +1034,28 @@ class WooImport
             ];
             $attr_strings[] = "{$attr_label}: {$term_name}";
           }
-          if ($skip_product) {
-            break;
-          }
 
           $combination_key = implode('|', array_map(
             fn($o) => $o['item_option_id'] . ':' . $o['item_option_value_id'],
             $variation_options
           ));
           if (isset($variation_combinations[$combination_key])) {
-            $skip_product = true;
-            error_log("Duplicate variation combination for product ID: {$product->get_id()}");
-            break;
+            DebugLogger::log('EXPORT', 'Duplicate variation combination detected', [
+              'product_id' => $product->get_id(),
+              'variation_id' => $child_id,
+              'combination_key' => $combination_key,
+              'variation_options' => $variation_options,
+            ], 'error');
+            throw new \Exception("Duplicate variation combination detected for variation ID {$child_id}. Two variations cannot have identical attribute values.");
           }
           $variation_combinations[$combination_key] = true;
 
           $var_name = implode(', ', $attr_strings);
 
-          $product_data['item_data']['variations'][] = [
+          // Build custom attribute values for this variation
+          $variation_custom_attrs = $this->build_square_custom_attribute_values($variation_obj, $square);
+
+          $variation_data = [
             'type' => 'ITEM_VARIATION',
             'id' => $variation_temp_id,
             'item_variation_data' => [
@@ -979,16 +1063,30 @@ class WooImport
               'name' => $var_name,
               'pricing_type' => 'FIXED_PRICING',
               'price_money' => [
-                'amount' => $price_cents,
+                'amount' => $price_unit,
                 'currency' => get_woocommerce_currency(),
               ],
               'item_option_values' => $variation_options,
-              'track_inventory' => $variation_obj->managing_stock(),
+              // Cast to a real boolean: WC_Product_Variation::managing_stock()
+              // returns the string 'parent' (not a bool) when the variation
+              // inherits stock management from its parent product, and Square's
+              // batch-upsert rejects a non-boolean track_inventory with
+              // EXPECTED_BOOLEAN. (bool) maps 'parent'/true → true, false → false.
+              'track_inventory' => (bool) $variation_obj->managing_stock(),
               'sellable' => true,
               'stockable' => true,
+              'upc' => $this->get_product_gtin($variation_obj),
             ],
             'present_at_all_locations' => true
           ];
+
+          // Add custom attributes if variation has any
+          if (!empty($variation_custom_attrs)) {
+            $variation_data['custom_attribute_values'] = $variation_custom_attrs;
+          }
+
+          $product_data['item_data']['variations'][] = $variation_data;
+
           // 2. Figure out which array index we just appended.
           $last = array_key_last($product_data['item_data']['variations']);
 
@@ -997,9 +1095,14 @@ class WooImport
           }
         }
 
-        if ($skip_product) {
-          Logger::log('error', "Skipping product {$product->get_name()} due to invalid/deduplicate variations.", ['parent_id' => $process_id]);
-          return null;
+        // Check if all variations were skipped (e.g., all marked skip_sync)
+        if (empty($product_data['item_data']['variations'])) {
+          DebugLogger::log('EXPORT', 'No valid variations to export - all may be marked skip_sync', [
+            'product_id' => $product->get_id(),
+            'product_name' => $product->get_name(),
+            'total_children' => count($product->get_children()),
+          ], 'error');
+          throw new \Exception('No valid variations to export. All variations may be marked as "skip sync" or have no attributes.');
         }
 
         // Square supports up to 6 item_options
@@ -1007,26 +1110,64 @@ class WooImport
       }
 
       if (!empty($fields_to_export['categories'])) {
-        // Attach categories
+        // Attach categories (all)
         $terms = get_the_terms($product->get_id(), 'product_cat');
         $categories_arr = [];
+        $primary_square_cat_id = null;
         if (!empty($terms) && !is_wp_error($terms)) {
+          // Set primary as deepest category (most specific, or only)
+          $primary_term = $terms[0];
+          if (count($terms) > 1) {
+            $max_depth = 0;
+            foreach ($terms as $term) {
+              $depth = 0;
+              $parent = $term->parent;
+              while ($parent) {
+                $parent_term = get_term($parent, 'product_cat');
+                if (is_wp_error($parent_term) || !$parent_term) break;
+                $depth++;
+                $parent = $parent_term->parent;
+              }
+              if ($depth > $max_depth) {
+                $max_depth = $depth;
+                $primary_term = $term;
+              }
+            }
+          }
+          $primary_square_cat_id = $this->find_square_category_by_term($primary_term);
+          // fallback: create if not found
+          if (!$primary_square_cat_id) {
+            $primary_square_cat_id = $this->get_or_create_square_category($primary_term, $square);
+          }
+          $seen_cat_ids = [];
           foreach ($terms as $t) {
             $cat_id = $this->get_or_create_square_category($t, $square);
-            if ($cat_id) {
+            if ($cat_id && !isset($seen_cat_ids[$cat_id])) {
               $categories_arr[] = ['id' => $cat_id];
+              $seen_cat_ids[$cat_id] = true;
             }
           }
         }
         if (!empty($categories_arr)) {
           $product_data['item_data']['categories'] = $categories_arr;
         }
+        // Set reporting category to primary (Square expects 'reporting_category_id')
+        if (!empty($primary_square_cat_id)) {
+          $product_data['item_data']['reporting_category']['id'] = $primary_square_cat_id;
+        }
       }
 
+      // Unset empty custom_attribute_values inside item_data
+      if (isset($product_data['item_data']['custom_attribute_values']) && empty($product_data['item_data']['custom_attribute_values'])) {
+        unset($product_data['item_data']['custom_attribute_values']);
+      }
       return $product_data;
     } catch (\Exception $e) {
-      error_log('Formatting product failed: ' . $e->getMessage());
-      return null;
+      DebugLogger::log('EXPORT', 'Exception in format_product_for_square', [
+        'product_id' => $product->get_id(),
+        'message' => $e->getMessage(),
+      ], 'error');
+      throw $e; // Re-throw to be caught by outer handler
     }
   }
 
@@ -1042,22 +1183,52 @@ class WooImport
       $gallery_ids
     ));
 
+    DebugLogger::log('EXPORT', 'Collecting product images', [
+      'product_id' => $product->get_id(),
+      'featured_id' => $featured_id,
+      'gallery_ids' => $gallery_ids,
+      'merged_unique_ids' => $all_image_ids,
+    ], 'info');
+
     $square_image_ids = [];
 
     foreach ($all_image_ids as $wp_attach_id) {
       // ⇢ NEW: validate first
-      if (!$this->is_valid_image($wp_attach_id)) {
+      if (!$this->is_valid_image($wp_attach_id, true, $product)) {
+        DebugLogger::log('EXPORT', 'Skipping invalid image', [
+          'wp_attach_id' => $wp_attach_id,
+          'image_description' => Helpers::get_image_description($wp_attach_id, $product),
+        ], 'warning');
         continue; // simply ignore bad images
       }
 
       $is_primary = ($wp_attach_id === $featured_id);
-      $sq_id      = $this->upload_image_to_square($wp_attach_id, $square, $is_primary);
-      if ($sq_id) {
+      DebugLogger::log('EXPORT', 'Uploading image to Square', [
+        'wp_attach_id' => $wp_attach_id,
+        'is_primary' => $is_primary,
+      ], 'info');
+
+      $sq_id = $this->upload_image_to_square($wp_attach_id, $square, $is_primary);
+
+      DebugLogger::log('EXPORT', 'Image upload result', [
+        'wp_attach_id' => $wp_attach_id,
+        'square_image_id' => $sq_id,
+        'already_in_list' => in_array($sq_id, $square_image_ids, true),
+      ], $sq_id ? 'success' : 'warning');
+
+      if ($sq_id && !in_array($sq_id, $square_image_ids, true)) {
         $square_image_ids[] = $sq_id;
       }
     }
 
-    return $square_image_ids;
+    DebugLogger::log('EXPORT', 'Final image IDs for product', [
+      'product_id' => $product->get_id(),
+      'square_image_ids' => $square_image_ids,
+      'count' => count($square_image_ids),
+    ], 'info');
+
+    // Ensure no duplicate Square image IDs
+    return array_values(array_unique($square_image_ids));
   }
 
   public function upload_image_to_square($image_id, SquareHelper $square, $is_primary = false)
@@ -1079,6 +1250,18 @@ class WooImport
     if (!$file_path || !$wp_filesystem->exists($file_path)) {
       error_log("File does not exist for image ID {$image_id}: {$file_path}");
       return null;
+    }
+
+    // Check image cache: skip upload if file hasn't changed since last upload
+    $file_fingerprint = @filemtime($file_path) . '_' . @filesize($file_path);
+    $cached = get_post_meta($image_id, '_sws_square_image_cache', true);
+    if (
+      !empty($cached)
+      && is_array($cached)
+      && ($cached['fingerprint'] ?? '') === $file_fingerprint
+      && !empty($cached['square_image_id'])
+    ) {
+      return $cached['square_image_id'];
     }
 
     $idempotency_key = wp_generate_uuid4();
@@ -1129,24 +1312,67 @@ class WooImport
 
     $decoded = json_decode($response, true);
     if (isset($decoded['image']['id'])) {
-      return $decoded['image']['id'];
+      $square_image_id = $decoded['image']['id'];
+
+      // Cache the upload result keyed by file fingerprint
+      update_post_meta($image_id, '_sws_square_image_cache', [
+        'square_image_id' => $square_image_id,
+        'fingerprint'     => $file_fingerprint,
+        'uploaded_at'     => time(),
+      ]);
+
+      return $square_image_id;
     } else {
       error_log("Square image upload failed: " . $response);
     }
     return null;
   }
 
-  private function load_square_categories(SquareHelper $square)
+  private function load_square_categories(SquareHelper $square, $force_refresh = false)
   {
-    if (!empty($this->square_categories)) {
+    // Reuse the cached list unless explicitly told to refresh. The cache is
+    // kept warm by appending categories we create (see
+    // get_or_create_square_category), so a single load per run is enough.
+    if (!$force_refresh && $this->categories_loaded) {
       return $this->square_categories;
     }
-    $resp = $square->square_api_request('/catalog/list?types=CATEGORY', 'GET');
-    if (!empty($resp['success']) && !empty($resp['data']['objects'])) {
-      $this->square_categories = $resp['data']['objects'];
-    } else {
-      $this->square_categories = [];
-    }
+
+    // Square's /catalog/list is paginated — it returns ~100 objects per page
+    // plus a `cursor` when more exist. Fetching only the first page (the old
+    // behaviour) made categories beyond page 1 invisible to name matching,
+    // causing get_or_create_square_category to create duplicates. Walk every
+    // page so the lookup table is complete.
+    $all    = [];
+    $cursor = null;
+    do {
+      $endpoint = '/catalog/list?types=CATEGORY' . ($cursor ? '&cursor=' . rawurlencode($cursor) : '');
+      $resp = $square->square_api_request($endpoint, 'GET');
+
+      if (empty($resp['success'])) {
+        // Don't poison the cache or mark it loaded on a failed page — keep
+        // whatever we had so callers can still match against it.
+        error_log('[SquareWooSync] load_square_categories failed: ' . ($resp['error'] ?? 'unknown error'));
+        return $this->square_categories;
+      }
+
+      foreach (($resp['data']['objects'] ?? []) as $object) {
+        if (($object['type'] ?? '') !== 'CATEGORY') {
+          continue;
+        }
+        // Menu categories aren't product categories — skip them so they can't
+        // shadow a real product category during name matching.
+        $category_type = $object['category_data']['category_type'] ?? 'REGULAR_CATEGORY';
+        if ($category_type === 'MENU_CATEGORY') {
+          continue;
+        }
+        $all[] = $object;
+      }
+
+      $cursor = $resp['data']['cursor'] ?? null;
+    } while ($cursor);
+
+    $this->square_categories = $all;
+    $this->categories_loaded = true;
     return $this->square_categories;
   }
 
@@ -1168,11 +1394,16 @@ class WooImport
 
   public function find_square_category_by_term(\WP_Term $term)
   {
-    $lower = strtolower($term->name);
+    // Normalize the term name for comparison (trim and lowercase)
+    $normalized_term = mb_strtolower(trim($term->name), 'UTF-8');
+    
     foreach ($this->square_categories as $obj) {
-      if ($obj['type'] === 'CATEGORY') {
-        $cat_name = strtolower($obj['category_data']['name'] ?? '');
-        if ($cat_name === $lower) {
+      if ($obj['type'] === 'CATEGORY' && !empty($obj['category_data']['name'])) {
+        // Normalize the Square category name for comparison
+        $square_cat_name = mb_strtolower(trim($obj['category_data']['name']), 'UTF-8');
+        
+        // Check for exact match after normalization
+        if ($square_cat_name === $normalized_term) {
           return $obj['id'];
         }
       }
@@ -1182,6 +1413,11 @@ class WooImport
 
   public function get_or_create_square_category(\WP_Term $term, SquareHelper $square)
   {
+    // Load the full category list once (paginated). We deliberately do NOT
+    // force-refresh on every call: Square's catalog is eventually consistent,
+    // so a category we just created may not appear in an immediately-following
+    // list call — re-fetching here would drop it from the cache and create a
+    // duplicate. Instead we append created categories to the cache below.
     $this->load_square_categories($square);
     $chain = $this->build_ancestor_chain($term);
     $parentSquareId = null;
@@ -1189,6 +1425,7 @@ class WooImport
     $count = count($chain);
 
     foreach ($chain as $i => $currentTerm) {
+      // Check if category already exists in Square
       $found = $this->find_square_category_by_term($currentTerm);
       if ($found) {
         $parentSquareId = $found;
@@ -1238,19 +1475,33 @@ class WooImport
 
   public function get_square_option_id($attr_name, &$square_options, $square, $attr_value_name)
   {
+    // Strip pa_ prefix if present
+    if (strpos($attr_name, 'pa_') === 0) {
+      $attr_name = substr($attr_name, 3);
+    }
+    
+    // Decode the attribute name if it's URL-encoded
+    $attr_name = $this->decode_if_encoded($attr_name);
+    
+    // For multibyte string comparison, use mb_strtolower
+    $attr_name_lower = function_exists('mb_strtolower') ? mb_strtolower($attr_name, 'UTF-8') : strtolower($attr_name);
+    
     foreach ($square_options as $opt) {
       if (
         isset($opt['type']) &&
         $opt['type'] === 'ITEM_OPTION' &&
         !empty($opt['item_option_data']['name'])
       ) {
-        $existing_name = strtolower($opt['item_option_data']['name']);
-        if ($existing_name === strtolower($attr_name)) {
+        $square_name = $opt['item_option_data']['name'];
+        $decoded_name = $this->decode_if_encoded($square_name);
+        $existing_name_lower = function_exists('mb_strtolower') ? mb_strtolower($decoded_name, 'UTF-8') : strtolower($decoded_name);
+        
+        if ($existing_name_lower === $attr_name_lower) {
           return $opt['id'];
         }
       }
     }
-
+    
     $temp_option_id = '#opt_' . wp_generate_uuid4();
     $temp_value_id = '#optval_' . wp_generate_uuid4();
 
@@ -1279,10 +1530,19 @@ class WooImport
     ]);
     if (!empty($resp['data']['catalog_object'])) {
       $square_options[] = $resp['data']['catalog_object'];
+      DebugLogger::log('EXPORT', 'Created new Square item option', [
+        'attr_name' => $attr_name,
+        'square_option_id' => $resp['data']['catalog_object']['id'],
+      ], 'success');
       return $resp['data']['catalog_object']['id'];
     }
-    error_log("Creating item option failed: " . json_encode($resp));
-    return null;
+    $error_msg = $resp['error'] ?? 'Unknown error creating item option';
+    DebugLogger::log('EXPORT', 'Square API failed to create item option', [
+      'attr_name' => $attr_name,
+      'attr_value_name' => $attr_value_name,
+      'response' => $resp,
+    ], 'error');
+    throw new \Exception("Failed to create Square option '{$attr_name}': {$error_msg}");
   }
 
   /**
@@ -1352,15 +1612,47 @@ class WooImport
       if (!empty($resp['success']) && !empty($resp['data']['catalog_object'])) {
         // push into the cache so subsequent calls see it
         $opt['item_option_data']['values'][] = $resp['data']['catalog_object'];
+        DebugLogger::log('EXPORT', 'Created new Square option value', [
+          'square_option_id' => $square_option_id,
+          'term_name' => $term_name,
+          'new_value_id' => $resp['data']['catalog_object']['id'],
+        ], 'success');
         return $resp['data']['catalog_object']['id'];
       }
 
-      error_log('Creating item option value failed: ' . json_encode($resp));
-      return null;
+      $error_msg = $resp['error'] ?? 'Unknown error creating option value';
+      DebugLogger::log('EXPORT', 'Square API failed to create option value', [
+        'square_option_id' => $square_option_id,
+        'term_name' => $term_name,
+        'response' => $resp,
+      ], 'error');
+      throw new \Exception("Failed to create option value '{$term_name}': {$error_msg}");
     }
 
-    error_log("Option {$square_option_id} not found in local cache.");
-    return null;
+    DebugLogger::log('EXPORT', 'Option not found in local cache', [
+      'square_option_id' => $square_option_id,
+      'term_name' => $term_name,
+      'cached_option_ids' => array_column($square_options, 'id'),
+    ], 'error');
+    throw new \Exception("Square option ID '{$square_option_id}' not found in cache for value '{$term_name}'");
+  }
+
+  /**
+   * Decode a string only if it looks URL-encoded.
+   *
+   * @param string|null $text
+   * @return string|null
+   */
+  private function decode_if_encoded(?string $text): ?string
+  {
+    if ($text === null) {
+      return null;
+    }
+    
+    // Check if text contains URL-encoded pattern
+    return preg_match('/%[0-9A-Fa-f]{2}/', $text)
+      ? urldecode($text)
+      : $text;
   }
 
   public function getSquareObjectById($data, $id)
@@ -1395,44 +1687,105 @@ class WooImport
 
   public function update_wc_product_with_square_ids($square_response)
   {
+    DebugLogger::log('EXPORT', 'update_wc_product_with_square_ids called', [
+      'success' => $square_response['success'] ?? false,
+      'has_id_mappings' => !empty($square_response['data']['id_mappings']),
+      'id_mappings_count' => isset($square_response['data']['id_mappings']) ? count($square_response['data']['id_mappings']) : 0,
+      'has_objects' => !empty($square_response['data']['objects']),
+      'objects_count' => isset($square_response['data']['objects']) ? count($square_response['data']['objects']) : 0,
+      'data_keys' => isset($square_response['data']) ? array_keys($square_response['data']) : [],
+    ], 'info');
+
     if ($square_response['success'] && !empty($square_response['data']['id_mappings'])) {
       foreach ($square_response['data']['id_mappings'] as $map) {
+        DebugLogger::log('EXPORT', 'Processing id_mapping', [
+          'client_object_id' => $map['client_object_id'] ?? 'N/A',
+          'object_id' => $map['object_id'] ?? 'N/A',
+        ], 'info');
+
         $wc_id = $this->wc_get_product_id_by_temp_id($map['client_object_id']);
+        DebugLogger::log('EXPORT', 'Looked up WC product by temp ID', [
+          'client_object_id' => $map['client_object_id'],
+          'found_wc_id' => $wc_id,
+        ], $wc_id ? 'info' : 'warning');
+
         if (!$wc_id) {
           continue;
         }
         $wc_product = wc_get_product($wc_id);
         if (!$wc_product) {
+          DebugLogger::log('EXPORT', 'wc_get_product returned null', ['wc_id' => $wc_id], 'warning');
           continue;
         }
 
+        $stored_temp_id = get_post_meta($wc_id, '_temporary_square_id', true);
+        DebugLogger::log('EXPORT', 'Comparing temp IDs', [
+          'wc_id' => $wc_id,
+          'product_type' => $wc_product->get_type(),
+          'stored_temp_id' => $stored_temp_id,
+          'client_object_id' => $map['client_object_id'],
+          'match' => ($stored_temp_id === $map['client_object_id']),
+        ], 'info');
+
         if ($wc_product->is_type('variable')) {
           // main variable product
-          if ($map['client_object_id'] === get_post_meta($wc_id, '_temporary_square_id', true)) {
+          if ($map['client_object_id'] === $stored_temp_id) {
             update_post_meta($wc_id, 'square_product_id', $map['object_id']);
+            DebugLogger::log('EXPORT', 'Updated square_product_id for variable product', [
+              'wc_id' => $wc_id,
+              'square_product_id' => $map['object_id'],
+            ], 'success');
           }
           // Check variations
           foreach ($wc_product->get_children() as $var_id) {
             $temp_id_var = get_post_meta($var_id, '_temporary_square_id', true);
             if ($temp_id_var === $map['client_object_id']) {
               update_post_meta($var_id, 'square_product_id', $map['object_id']);
+              DebugLogger::log('EXPORT', 'Updated square_product_id for variation', [
+                'var_id' => $var_id,
+                'square_product_id' => $map['object_id'],
+              ], 'success');
             }
           }
         } else {
-          // Simple
-          if ($map['client_object_id'] === get_post_meta($wc_id, '_temporary_square_id', true)) {
+          // Simple product
+          // Check if this is the ITEM mapping (product temp ID)
+          if ($map['client_object_id'] === $stored_temp_id) {
             update_post_meta($wc_id, 'square_product_id', $map['object_id']);
+            DebugLogger::log('EXPORT', 'Updated square_product_id for simple product', [
+              'wc_id' => $wc_id,
+              'square_product_id' => $map['object_id'],
+            ], 'success');
 
             // For a simple item, check if we can find the single variation ID
             $variation_obj = $this->getSquareObjectById($square_response, $map['object_id']);
             if (!empty($variation_obj['item_data']['variations'][0]['id'])) {
               $var_id = $variation_obj['item_data']['variations'][0]['id'];
               update_post_meta($wc_id, 'square_variation_id', $var_id);
+              DebugLogger::log('EXPORT', 'Updated square_variation_id for simple product (from ITEM)', [
+                'wc_id' => $wc_id,
+                'square_variation_id' => $var_id,
+              ], 'success');
             }
+          }
+
+          // Check if this is the ITEM_VARIATION mapping (variation temp ID)
+          $stored_var_temp_id = get_post_meta($wc_id, '_temporary_square_variation_id', true);
+          if ($stored_var_temp_id && $map['client_object_id'] === $stored_var_temp_id) {
+            update_post_meta($wc_id, 'square_variation_id', $map['object_id']);
+            DebugLogger::log('EXPORT', 'Updated square_variation_id for simple product (from variation mapping)', [
+              'wc_id' => $wc_id,
+              'square_variation_id' => $map['object_id'],
+            ], 'success');
           }
         }
       }
     } else {
+      DebugLogger::log('EXPORT', 'No id_mappings in Square response - cannot update product meta', [
+        'success' => $square_response['success'] ?? false,
+        'data_keys' => isset($square_response['data']) ? array_keys($square_response['data']) : [],
+        'full_data' => $square_response['data'] ?? null,
+      ], 'error');
       error_log("No valid id_mappings in the Square response to update local products.");
     }
   }
@@ -1440,6 +1793,8 @@ class WooImport
   private function wc_get_product_id_by_temp_id($temp_id)
   {
     global $wpdb;
+
+    // First check _temporary_square_id (for products and variations)
     $sql = "
       SELECT pm.post_id
       FROM {$wpdb->postmeta} pm
@@ -1449,39 +1804,98 @@ class WooImport
         AND (p.post_type = 'product' OR p.post_type = 'product_variation')
       LIMIT 1
     ";
+    $result = $wpdb->get_var($wpdb->prepare($sql, $temp_id));
+
+    if ($result) {
+      return $result;
+    }
+
+    // Also check _temporary_square_variation_id (for simple product variations)
+    $sql = "
+      SELECT pm.post_id
+      FROM {$wpdb->postmeta} pm
+      INNER JOIN {$wpdb->posts} p ON pm.post_id = p.ID
+      WHERE pm.meta_key = '_temporary_square_variation_id'
+        AND pm.meta_value = %s
+        AND p.post_type = 'product'
+      LIMIT 1
+    ";
     return $wpdb->get_var($wpdb->prepare($sql, $temp_id));
   }
 
   /**
    * Check whether a WordPress attachment can be sent to Square.
    *
-   * @param  int  $image_id     Attachment ID.
-   * @param  bool $log_failure  Write a warning via Logger when invalid.
-   * @return bool               True = safe to upload.
+   * @param  int              $image_id     Attachment ID.
+   * @param  bool             $log_failure  Write a warning via Logger when invalid.
+   * @param  \WC_Product|null $product      Optional product for context in log messages.
+   * @return bool                           True = safe to upload.
    *
    * @phpstan-return bool
    */
-  private function is_valid_image(int $image_id, bool $log_failure = true): bool
+  private function is_valid_image(int $image_id, bool $log_failure = true, $product = null): bool
   {
+    $image_desc = Helpers::get_image_description($image_id, $product);
     $file = get_attached_file($image_id);
     if (!$file || !file_exists($file)) {
-      $log_failure && Logger::log('warning', "Image {$image_id} skipped – file missing.");
+      $log_failure && Logger::log('warning', "Image {$image_desc} skipped – file missing.");
       return false;
     }
 
     // 250 MB in bytes.
     if (filesize($file) > 250 * 1024 * 1024) {
-      $log_failure && Logger::log('warning', "Image {$image_id} skipped – exceeds 250 MB.");
+      $log_failure && Logger::log('warning', "Image {$image_desc} skipped – exceeds 250 MB.");
       return false;
     }
 
     $mime = wp_check_filetype($file)['type'] ?? '';
     $allowed = ['image/jpeg', 'image/pjpeg', 'image/png', 'image/gif'];
     if (!in_array($mime, $allowed, true)) {
-      $log_failure && Logger::log('warning', "Image {$image_id} skipped – unsupported type {$mime}.");
+      $log_failure && Logger::log('warning', "Image {$image_desc} skipped – unsupported type {$mime}.");
       return false;
     }
 
     return true;
   }
+  
+  /**
+   * Build an array of Square-compatible custom_attribute_values for a Woo product.
+   *
+   * Custom attribute (metafield) mapping is a Pro feature; the free version
+   * exports no custom attribute values.
+   *
+   * @param \WC_Product   $product
+   * @param SquareHelper   $square   Square helper (used for cached definitions)
+   * @return array<int,array<string,mixed>>
+   */
+  public function build_square_custom_attribute_values(\WC_Product $product, SquareHelper $square): array
+  {
+    return [];
+  }
+
+  /**
+   * Get GTIN/UPC from WooCommerce product with fallback priority.
+   *
+   * Priority: get_global_unique_id() (WC native) → _wpm_gtin_code (Product GTIN plugin)
+   *
+   * @param \WC_Product $product Product or variation object.
+   * @return string GTIN/UPC value or empty string if not found.
+   */
+  private function get_product_gtin(\WC_Product $product): string
+  {
+    // Priority 1: WooCommerce native getter method (WC 3.2+)
+    if (method_exists($product, 'get_global_unique_id')) {
+      $gtin = $product->get_global_unique_id();
+      if (!empty($gtin)) {
+        return (string) $gtin;
+      }
+    }
+
+    // Priority 2: Product GTIN plugin compatibility field
+    $gtin = $product->get_meta('_wpm_gtin_code', true);
+
+    // Return empty string if no GTIN found
+    return !empty($gtin) ? (string) $gtin : '';
+  }
 }
+

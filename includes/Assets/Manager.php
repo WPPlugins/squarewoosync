@@ -67,17 +67,6 @@ class Manager
   {
     $dependency = require_once SQUAREWOOSYNC_DIR . '/build/index.asset.php';
 
-
-    $asset_path   = SQUAREWOOSYNC_URL . '/build/blocks/gift-card-admin.asset.php';
-    $version      = SQUAREWOOSYNC_VERSION;
-    $gift_card_dependency = array();
-
-    if (file_exists($asset_path)) {
-      $asset        = require $asset_path;
-      $version      = is_array($asset) && isset($asset['version']) ? $asset['version'] : $version;
-      $gift_card_dependency = is_array($asset) && isset($asset['dependencies']) ? $asset['dependencies'] : $dependencies;
-    }
-
     return [
       'sws-app' => [
         'src'       => SQUAREWOOSYNC_BUILD . '/index.js',
@@ -85,12 +74,6 @@ class Manager
         'deps'      => $dependency['dependencies'],
         'in_footer' => true,
       ],
-      // 'sws-gift-card' => [
-      //   'src'       => SQUAREWOOSYNC_BUILD . '/blocks/gift-card-admin.js',
-      //   'version'   => $version,
-      //   'deps'      => $gift_card_dependency,
-      //   'in_footer' => true,
-      // ],
     ];
   }
 
@@ -139,7 +122,6 @@ class Manager
 
     wp_enqueue_style('sws-css');
     wp_enqueue_script('sws-app');
-    wp_enqueue_script('sws-gift-card');
 
     // Prepare roles as [{id, label}, …]
     $roles_array = array();
@@ -158,12 +140,11 @@ class Manager
     wp_localize_script('sws-app', 'swsData', array(
       'nonce' => wp_create_nonce('sws_sec_nonce'),
       'roles' => $roles_array,
-      // Authoritative URLs for the Square OAuth round-trip. Using admin_url()/
-      // rest_url() keeps the WordPress subdirectory (e.g. /wordpress) intact,
-      // which window.location.origin on the client would otherwise drop and
-      // 404 the callback.
       'adminUrl' => admin_url('admin.php?page=squarewoosync'),
-      'webhookCallbackUrl' => rest_url('sws/v1/square-inventory/update'),
+      'version' => SQUAREWOOSYNC_VERSION,
+      'wpVersion' => get_bloginfo('version'),
+      'wcVersion' => defined('WC_VERSION') ? WC_VERSION : 'Unknown',
+      'phpVersion' => PHP_VERSION,
     ));
   }
 }

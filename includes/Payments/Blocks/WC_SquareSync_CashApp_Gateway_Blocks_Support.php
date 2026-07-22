@@ -16,7 +16,7 @@ final class WC_SquareSync_CashApp_Gateway_Blocks_Support extends AbstractPayment
   public function initialize()
   {
     $gateways = WC()->payment_gateways->payment_gateways();
-    $this->gateway  = $gateways[$this->name];
+    $this->gateway  = $gateways[$this->name] ?? null;
   }
 
   public function is_active()

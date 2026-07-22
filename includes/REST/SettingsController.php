@@ -4,7 +4,6 @@ namespace Pixeldev\SquareWooSync\REST;
 
 use Pixeldev\SquareWooSync\Abstracts\RESTController;
 use Pixeldev\SquareWooSync\Square\SquareHelper;
-use Pixeldev\SquareWooSync\Cron\CronManager;
 use Pixeldev\SquareWooSync\Logger\Logger;
 use Pixeldev\SquareWooSync\Woo\WooImport;
 use WP_REST_Server;
@@ -93,22 +92,22 @@ class SettingsController extends RESTController
     );
     register_rest_route(
       $this->namespace,
-      '/' . $this->base . '/get-modifiers',
+      '/' . $this->base . '/clear-cache',
       [
         [
-          'methods'             => WP_REST_Server::READABLE,
-          'callback'            => [$this, 'get_modifiers'],
+          'methods'             => WP_REST_Server::EDITABLE,
+          'callback'            => [$this, 'clear_cache'],
           'permission_callback' => [$this, 'check_permission'],
         ]
       ]
     );
     register_rest_route(
       $this->namespace,
-      '/' . $this->base . '/get-cron',
+      '/' . $this->base . '/export-to-square',
       [
         [
           'methods'             => WP_REST_Server::READABLE,
-          'callback'            => [$this, 'get_cron'],
+          'callback'            => [$this, 'export_to_square'],
           'permission_callback' => [$this, 'check_permission'],
         ]
       ]
@@ -148,98 +147,6 @@ class SettingsController extends RESTController
       ]
     );
 
-    register_rest_route(
-      $this->namespace,
-      '/' . $this->base . '/webhook-status',
-      [
-        [
-          'methods'             => WP_REST_Server::READABLE,
-          'callback'            => [$this, 'get_webhook_status'],
-          'permission_callback' => [$this, 'check_permission'],
-        ],
-        [
-          'methods'             => WP_REST_Server::EDITABLE,
-          'callback'            => [$this, 'update_webhook_status'],
-          'permission_callback' => [$this, 'check_permission'],
-        ],
-      ]
-    );
-
-    register_rest_route(
-      $this->namespace,
-      '/' . $this->base . '/orderable-locations',
-      [
-        [
-          'methods'             => WP_REST_Server::READABLE,
-          'callback'            => [$this, 'get_orderable_locations'],
-          'permission_callback' => [$this, 'check_permission'],
-        ],
-      ]
-    );
-  }
-
-  /**
-   * Retrieves rows from the wp_orderable_locations table if it exists.
-   *
-   * @param WP_REST_Request $request
-   * @return WP_REST_Response|WP_Error
-   */
-  public function get_orderable_locations(WP_REST_Request $request)
-  {
-    global $wpdb;
-
-    $table_name = $wpdb->prefix . 'orderable_locations';
-
-    // Check if table exists
-    $table_exists = $wpdb->get_var("SHOW TABLES LIKE '{$table_name}'");
-    if ($table_exists !== $table_name) {
-      // If table doesn't exist, return an empty array
-      return new WP_REST_Response([], 200);
-    }
-
-    $results = $wpdb->get_results("SELECT * FROM {$table_name}", ARRAY_A);
-
-    if ($wpdb->last_error) {
-      return new WP_Error(
-        'orderable_locations_error',
-        __('Failed to retrieve orderable locations.', 'square-woo-sync'),
-        ['status' => 500]
-      );
-    }
-
-    return new WP_REST_Response($results, 200);
-  }
-
-  public function get_webhook_status(WP_REST_Request $request): WP_REST_Response
-  {
-    $settings = get_option('square-woo-sync_settings', []);
-    $paused = isset($settings['webhook_paused']) ? $settings['webhook_paused'] : false;
-
-    return new WP_REST_Response(['paused' => $paused], 200);
-  }
-
-  public function update_webhook_status(WP_REST_Request $request): WP_REST_Response | WP_Error
-  {
-    $params = $request->get_json_params();
-    $paused = isset($params['paused']) ? (bool) $params['paused'] : false;
-
-    // Save the paused status to your plugin settings
-    $settings = get_option('square-woo-sync_settings', []);
-    $settings['webhook_paused'] = $paused;
-    update_option('square-woo-sync_settings', $settings);
-
-    try {
-      $squareHelper = new SquareHelper();
-      $subscriptions = $squareHelper->get_webhook_subscriptions();
-
-      foreach ($subscriptions as $subscription) {
-        $squareHelper->update_webhook_subscription_status($subscription['id'], !$paused);
-      }
-
-      return new WP_REST_Response(['message' => 'Webhook status updated successfully'], 200);
-    } catch (\Exception $e) {
-      return new WP_Error('webhook_update_error', $e->getMessage(), ['status' => 500]);
-    }
   }
 
   /**
@@ -247,7 +154,7 @@ class SettingsController extends RESTController
    *
    * @return WP_REST_Response|WP_Error
    */
-  public function get_shipping_methods(): WP_REST_Response | WP_Error
+  public function get_shipping_methods()
   {
     try {
       $shipping_methods = WC()->shipping()->get_shipping_methods();
@@ -307,7 +214,19 @@ class SettingsController extends RESTController
   }
 
   /**
- 
+   * Initiates exporting of woo products to square in the background.
+   *
+   * @return WP_REST_Response Response object on success.
+   */
+  public function export_to_square(): WP_REST_Response
+  {
+    $existing_options = get_option('square-woo-sync_settings', array());
+    $existing_options['exportStatus'] = 1;
+    $existing_options['exportResults'] = array();
+    update_option('square-woo-sync_settings', $existing_options);
+    wp_schedule_single_event(time(), 'export_products_to_square');
+    return new WP_REST_Response(array('message' => 'Export process initiated.'), 200);
+  }
 
   /**
    * Exports woo products to square
@@ -404,14 +323,41 @@ class SettingsController extends RESTController
    * @param WP_REST_Request $request
    * @return WP_REST_Response
    */
+  /**
+   * Clear all plugin-owned caches: transient API responses and stale
+   * run-state flags. Backs the "Clear All Caches" button on the Advanced
+   * settings page.
+   */
+  public function clear_cache(): WP_REST_Response
+  {
+    $transients = [
+      'sws_square_locations',
+      'sws_square_modifiers',
+      'sws_square_categories',
+      'sws_square_groups_segments',
+      'squarewoosync_sync_running',
+      'squarewoosync_export_running',
+      'sws_import_running',
+      'square_sync_success',
+      'update_square_inventory_cron',
+      'sws_queue_processed_count_5min',
+    ];
+
+    foreach ($transients as $transient) {
+      delete_transient($transient);
+    }
+
+    return rest_ensure_response(['success' => true, 'cleared' => count($transients), 'status' => 200]);
+  }
+
   public function get_locations(WP_REST_Request $request): WP_REST_Response
   {
     $cache_key = 'sws_square_locations';
     $force_refresh = $request->get_param('force');
 
-    // if (!$force_refresh && ($cached = get_transient($cache_key)) !== false) {
-    //   return rest_ensure_response(['locations' => $cached, 'cached' => true, 'status' => 200]);
-    // }
+    if (!$force_refresh && ($cached = get_transient($cache_key)) !== false) {
+      return rest_ensure_response(['locations' => $cached, 'cached' => true, 'status' => 200]);
+    }
 
     $square = new SquareHelper();
     $locations = $square->square_api_request('/locations');
@@ -421,31 +367,6 @@ class SettingsController extends RESTController
     }
 
     return rest_ensure_response(['locations' => $locations, 'cached' => false, 'status' => 200]);
-  }
-
-  /**
-   * Retrieves Square modifier lists with transient caching and optional force refresh.
-   *
-   * @param WP_REST_Request $request
-   * @return WP_REST_Response
-   */
-  public function get_modifiers(WP_REST_Request $request): WP_REST_Response
-  {
-    $cache_key = 'sws_square_modifiers';
-    $force_refresh = $request->get_param('force');
-
-    if (!$force_refresh && ($cached = get_transient($cache_key)) !== false) {
-      return rest_ensure_response(['modifiers' => $cached, 'cached' => true, 'status' => 200]);
-    }
-
-    $square = new SquareHelper();
-    $modifiers = $square->square_api_request('/catalog/list?types=MODIFIER_LIST');
-
-    if (!is_wp_error($modifiers)) {
-      set_transient($cache_key, $modifiers, 600);
-    }
-
-    return rest_ensure_response(['modifiers' => $modifiers, 'cached' => false, 'status' => 200]);
   }
 
   // Delete the access token
@@ -494,86 +415,6 @@ class SettingsController extends RESTController
   }
 
   /**
-   * Gets cron status
-   *
-   * @return WP_REST_Response|WP_Error
-   */
-  public function get_cron()
-  {
-    try {
-      $current_settings = get_option('square-woo-sync_settings', []);
-
-      if (!isset($current_settings['cron'])) {
-        return new WP_REST_Response(array('status' => false), 200);
-      }
-
-
-      $next_run_gmt = wp_next_scheduled('square-woo-sync_pro_cron_hook');
-      $next_run_local = $next_run_gmt ? get_date_from_gmt(date('Y-m-d H:i:s', $next_run_gmt), 'M j, Y g:i A') : 'Not scheduled';
-      $current_time_gmt = current_time('timestamp', true);
-      $schedule = $current_settings['cron']['schedule'] ?? '';
-
-      switch ($schedule) {
-        case 'hourly':
-          // Calculate the next run time for hourly schedules
-          $current_time_local = current_time('timestamp'); // Local time
-          $next_hour = strtotime(date('Y-m-d H:i:00', strtotime('+1 hour', $current_time_local)));
-          $next_run_local = 'Hourly';
-
-          // Check if the next scheduled time has passed
-          if ($next_run_gmt && $next_run_gmt <= $current_time_gmt) {
-            // Calculate time until the next hour as the next run time
-            $time_until_next_run_text = 'in ' . human_time_diff($current_time_gmt, $next_hour);
-          } else {
-            $time_until_next_run_text = $next_run_gmt ? 'in ' . human_time_diff($current_time_gmt, $next_run_gmt) : '';
-          }
-          break;
-
-        case 'daily':
-          // For daily, specify the run time as 12:00 AM
-          $next_run_local = 'Daily at 12:00 AM';
-          $time_until_next_run_text = '';
-          break;
-
-        case 'twicedaily':
-          // For twice daily, specify the run times as 12:00 PM and 12:00 AM
-          $next_run_local = 'Twice daily at 12:00 PM and 12:00 AM';
-          $time_until_next_run_text = '';
-          break;
-
-        case 'weekly':
-          // For twice daily, specify the run times as 12:00 PM and 12:00 AM
-          $next_run_local = 'Monday at 12:00 AM';
-          $time_until_next_run_text = '';
-          break;
-
-        default:
-          // Default handling if schedule is not recognized
-          $next_run_local = 'Not scheduled';
-          $time_until_next_run_text = '';
-          break;
-      }
-
-      $cron_status = [
-        'status' => $current_settings['cron']['enabled'],
-        'next_run' => $next_run_local,
-        'data_to_import' => $current_settings['cron']['dataToUpdate'],
-        'direction' => $current_settings['cron']['source'] === 'square' ? 'WooCommerce' : 'Square',
-        'time_until_next_run' => $time_until_next_run_text
-      ];
-
-      return new WP_REST_Response($cron_status, 200);
-    } catch (\Exception $e) {
-      // Log the error message for debugging.
-      error_log('Error retrieving cron: ' . $e->getMessage());
-      return new WP_Error('rest_cron_error', $e->getMessage(), array('status' => 500));
-    }
-  }
-
-
-
-
-  /**
    * Updates the plugin settings.
    *
    * @param WP_REST_Request $request Request object.
@@ -594,16 +435,28 @@ class SettingsController extends RESTController
       return rest_ensure_response($error_response);
     }
 
-    // Check if 'cron' key exists in params
-    if (array_key_exists('cron', $params)) {
-      $cronManager = new CronManager();
-      $cronManager->update_cron($params['cron']['enabled'], $params['cron']['schedule']);
-    }
-
     $updated = [];
     foreach ($params as $key => $value) {
       $current_settings[$key] = $value;
       $updated[$key] = $value;
+    }
+
+    // Enforce the incremental-scheduler invariant: it is mutually exclusive with
+    // product creation/deletion (a "what changed since last run" feed cannot
+    // observe deletions and is the opposite of a full-catalog create scan). If a
+    // stale client submits a conflicting combination, prefer correctness and
+    // turn incremental off so the full scan (which handles create/delete) runs.
+    if (!empty($current_settings['cron']['incremental'])) {
+      $auto_create  = !empty($current_settings['cron']['autoCreateProducts']);
+      $auto_delete  = !empty($current_settings['squareAuto']['autoDeleteProduct'])
+        || !empty($current_settings['wooAuto']['autoDeleteProduct']);
+
+      if ($auto_create || $auto_delete) {
+        $current_settings['cron']['incremental'] = false;
+        if (array_key_exists('cron', $updated) && is_array($updated['cron'])) {
+          $updated['cron']['incremental'] = false;
+        }
+      }
     }
 
     update_option('square-woo-sync_settings', $current_settings);
@@ -656,4 +509,5 @@ class SettingsController extends RESTController
       return new WP_Error('rest_update_error', $e->getMessage(), array('status' => 500));
     }
   }
+
 }

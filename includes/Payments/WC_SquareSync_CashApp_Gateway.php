@@ -23,7 +23,7 @@ class WC_SquareSync_CashApp_Gateway extends \WC_Payment_Gateway
     $this->icon = '';
     $this->has_fields = true;
     $this->method_title = 'Cash App Pay by SquareSync for Woo';
-    $this->method_description = 'Accept payments using Cash App Pay via Square.';
+    $this->method_description = 'Accept payments using Cash App Pay via Square. Billing information required.';
 
     // Cash App Pay supports these features
     $this->supports = [

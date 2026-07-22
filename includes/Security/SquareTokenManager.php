@@ -27,22 +27,23 @@ class SquareTokenManager
   private const CRON_HOOK       = 'sws_refresh_square_tokens_weekly';
   private const REMOTE_ENDPOINT = 'https://proxy.squaresyncforwoo.com/wp-json/square-oauth/v1/refresh-token';
 
+  /**
+   * Get the remote endpoint URL for token refresh.
+   *
+   * @return string The remote endpoint URL
+   */
+  public static function get_remote_endpoint(): string {
+    return self::REMOTE_ENDPOINT;
+  }
+
   /* ───────────────────────────  Initialization  ───────────────────── */
   public static function init(): void
   {
 
-    /* 1. make sure a weekly interval exists */
-    add_filter('cron_schedules', static function ($s) {
-      if (! isset($s['weekly'])) {
-        $s['weekly'] = ['interval' => 7 * DAY_IN_SECONDS, 'display' => 'Once Weekly'];
-      }
-      return $s;
-    });
-
-    /* 2. schedule the job every normal request if missing */
+    /* 1. schedule the job to run daily */
     add_action('init', static function () {
       if (! wp_next_scheduled(self::CRON_HOOK)) {
-        wp_schedule_event(time() + HOUR_IN_SECONDS, 'weekly', self::CRON_HOOK);
+        wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', self::CRON_HOOK);
       }
     });
 
@@ -179,7 +180,9 @@ class SquareTokenManager
     if ($code === 200 && isset($data['access_token'], $data['refresh_token'])) {
       self::save($data['access_token'], $data['refresh_token']);
     } else {
-      error_log('[Square] Refresh job failed: ' . print_r($data, true));
+      $error_message = isset($data['error']) ? $data['error'] : 'Unknown error';
+      $error_description = isset($data['error_description']) ? $data['error_description'] : '';
+      error_log('[Square] Refresh job failed: ' . $error_message . ($error_description ? ' - ' . $error_description : ''));
     }
   }
 }

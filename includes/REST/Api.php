@@ -46,6 +46,8 @@ class Api
                 \Pixeldev\SquareWooSync\REST\OnboardingController::class,
                 \Pixeldev\SquareWooSync\REST\ToolsController::class,
                 \Pixeldev\SquareWooSync\REST\BulkMatchController::class,
+                \Pixeldev\SquareWooSync\REST\ImportJobsController::class,
+                \Pixeldev\SquareWooSync\REST\InventorySyncController::class,
             ]
         );
 
