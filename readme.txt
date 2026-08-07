@@ -5,7 +5,7 @@ Tags: square, square sync, woocommerce square, square payments, square inventory
 Requires at least: 6.1
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 7.0.0
+Stable tag: 7.0.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -116,6 +116,9 @@ We provide dedicated customer support for any Square integration questions or is
 8. Tools — maintenance utilities and diagnostics, from bulk matching to debug logs
 
 == Changelog ==
+= 7.0.1 =
+* Fixed Bulk Match reporting "No SKU match" for every product. The SKU search called a Square endpoint that does not exist, so the error came back looking identical to a genuine no-match and nothing could ever link. Re-run Bulk Match after updating.
+
 = 7.0.0 =
 * Completely redesigned admin app: modern interface, dark mode, command palette, and faster navigation
 * Rebuilt core on our latest sync engine: product and customer imports now run in the background with live progress and a new queue monitor

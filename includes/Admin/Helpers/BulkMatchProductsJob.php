@@ -312,7 +312,7 @@ class BulkMatchProductsJob
     private static function sku_lookup(SquareInventory $square, string $sku): array
     {
         $resp = $square->square_api_request(
-            '/catalog/search-catalog-objects',
+            '/catalog/search',
             'POST',
             [
                 'object_types'            => ['ITEM_VARIATION'],
