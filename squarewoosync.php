@@ -10,7 +10,7 @@
  * Text Domain:       squarewoosync
  * Domain Path:       /languages
  *
- * Version:           7.0.1
+ * Version:           7.1.0
  * Requires at least: 6.1
  * Tested up to:      7.0
  * Requires PHP:      7.4
@@ -55,7 +55,7 @@ final class SquareWooSync
 {
 
   /** Plugin version string. */
-  public const VERSION = '7.0.1';
+  public const VERSION = '7.1.0';
 
   /** Plugin slug / text-domain. */
   public const SLUG = 'squarewoosync';

@@ -5,7 +5,7 @@ Tags: square, square sync, woocommerce square, square payments, square inventory
 Requires at least: 6.1
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 7.0.1
+Stable tag: 7.1.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,6 +16,10 @@ Square Sync for WooCommerce makes connecting your Square POS with WooCommerce ef
 
 ### Pro Plugin Demo:
 https://www.youtube.com/watch?v=Ja_6UBHnDXk
+
+### NEW — AI Assistant (Pro):
+
+The Pro version now includes an AI Assistant built right into the plugin. Ask it setup and feature questions in plain English, or describe a sync problem and it reads your own sync logs, webhook status and settings to tell you the likely cause and fix. With your approval on every change, it can adjust your sync settings, import and sync Square products, export WooCommerce products to Square, run stock checks, and even draft a pre-filled support email for you. Preview it on the Assistant tab — upgrade to Pro to start chatting.
 
 ## Why Choose Square Sync for Your Square to WooCommerce Integration?
 
@@ -59,6 +63,7 @@ https://www.youtube.com/watch?v=Ja_6UBHnDXk
 -   **Customer Sync & Role Mapping:** Sync Square customer groups to WordPress roles for tailored discounts and memberships.
 -   **Auto Customer Creation:** Automatically create customers in Square or WooCommerce.
 -   **Square Loyalty Integration:** Let customers earn and redeem Square loyalty points seamlessly.
+-   **AI Assistant:** A built-in chat assistant that answers questions, diagnoses sync problems from your own logs, and — with your approval — changes settings, syncs and imports Square products, exports products to Square, and drafts support emails.
 
 
 Learn more at [squaresyncforwoo.com](https://squaresyncforwoo.com)
@@ -114,8 +119,12 @@ We provide dedicated customer support for any Square integration questions or is
 6. Background jobs queue — watch imports and syncs process with live progress
 7. Settings — granular control over what syncs and how
 8. Tools — maintenance utilities and diagnostics, from bulk matching to debug logs
+9. AI Assistant (Pro) — chat that diagnoses sync issues from your logs and syncs products for you
 
 == Changelog ==
+= 7.1.0 =
+* New: AI Assistant tab — a preview of the Pro AI Assistant, which answers questions, diagnoses sync problems from your own logs, and (with your approval) changes settings, syncs and imports Square products, exports products to Square, and drafts support emails. Upgrade to Pro to chat.
+
 = 7.0.1 =
 * Fixed Bulk Match reporting "No SKU match" for every product. The SKU search called a Square endpoint that does not exist, so the error came back looking identical to a genuine no-match and nothing could ever link. Re-run Bulk Match after updating.
 
