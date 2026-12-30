@@ -402,21 +402,17 @@ class LegacyAdminHelpers {
 	 */
 	public function render_extra_roles( WP_User $user ): void {
 
-		if ( ! current_user_can( 'edit_users' ) ) {
+		if ( ! current_user_can( 'promote_users' ) || ! current_user_can( 'edit_user', $user->ID ) ) {
 			return;
 		}
 
-		$all_roles   = wp_roles()->roles;
-		$user_roles  = get_user_meta( $user->ID, 'wp_capabilities', true ) ?: [];
-		$primary     = '';
-
-		foreach ( $user_roles as $role => $cap ) {
-			if ( true === $cap ) {
-				$primary = $role;
-				unset( $user_roles[ $role ] );
-				break;
-			}
+		if ( ! function_exists( 'get_editable_roles' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/user.php';
 		}
+
+		$all_roles  = get_editable_roles();
+		$user_roles = $user->roles;
+		$primary    = $user_roles ? (string) reset( $user_roles ) : '';
 		?>
 		<h2><?php esc_html_e( 'Additional Roles', 'squarewoosync' ); ?></h2>
 		<table class="form-table">
@@ -424,11 +420,16 @@ class LegacyAdminHelpers {
 				<th><label><?php esc_html_e( 'Roles', 'squarewoosync' ); ?></label></th>
 				<td>
 					<?php
+					// Keeps the key present when every box is unchecked, so the
+					// handler can tell "cleared" from "not on this form".
+					?>
+					<input type="hidden" name="squarewoosync_additional_roles[]" value="">
+					<?php
 					foreach ( $all_roles as $role_key => $role ) {
 						if ( $role_key === $primary ) {
 							continue;
 						}
-						$checked = isset( $user_roles[ $role_key ] ) && $user_roles[ $role_key ];
+						$checked = in_array( $role_key, $user_roles, true );
 						printf(
 							'<label><input type="checkbox" name="squarewoosync_additional_roles[]" value="%1$s" %2$s> %3$s</label><br>',
 							esc_attr( $role_key ),
@@ -450,30 +451,48 @@ class LegacyAdminHelpers {
 	 */
 	public function save_extra_roles( int $user_id ): void {
 
-		if ( ! current_user_can( 'edit_user', $user_id ) ) {
+		// `edit_user` is satisfied by any user editing their own profile, so it
+		// cannot stand alone here — role assignment needs `promote_users` too.
+		if ( ! current_user_can( 'promote_users' ) || ! current_user_can( 'edit_user', $user_id ) ) {
 			return;
 		}
 
-		$current_roles = get_user_meta( $user_id, 'wp_capabilities', true ) ?: [];
-		$primary       = '';
+		if ( ! isset( $_POST['_wpnonce'] ) || ! wp_verify_nonce(
+			sanitize_key( wp_unslash( $_POST['_wpnonce'] ) ),
+			'update-user_' . $user_id
+		) ) {
+			return;
+		}
 
-		foreach ( $current_roles as $role => $cap ) {
-			if ( true === $cap ) {
-				$primary = $role;
-				unset( $current_roles[ $role ] );
-				break;
+		// Absent field means the check-boxes were never rendered for this
+		// request; leave the existing roles alone rather than clearing them.
+		if ( ! isset( $_POST['squarewoosync_additional_roles'] ) ) {
+			return;
+		}
+
+		if ( ! function_exists( 'get_editable_roles' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+		}
+
+		$extra = array_intersect(
+			array_map( 'sanitize_key', (array) wp_unslash( $_POST['squarewoosync_additional_roles'] ) ),
+			array_keys( get_editable_roles() )
+		);
+
+		$user    = new WP_User( $user_id );
+		$primary = $user->roles ? (string) reset( $user->roles ) : '';
+
+		foreach ( $user->roles as $role ) {
+			if ( $role !== $primary && ! in_array( $role, $extra, true ) ) {
+				$user->remove_role( $role );
 			}
 		}
 
-		$extra = isset( $_POST['squarewoosync_additional_roles'] )
-			? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['squarewoosync_additional_roles'] ) )
-			: [];
-
-		$new_roles = array_fill_keys( $extra, true );
-		if ( $primary ) {
-			$new_roles[ $primary ] = true;
+		foreach ( $extra as $role ) {
+			if ( $role !== $primary ) {
+				$user->add_role( $role );
+			}
 		}
-		update_user_meta( $user_id, 'wp_capabilities', $new_roles );
 	}
 
 	/* --------------------------------------------------------------------- *
@@ -521,7 +540,16 @@ class LegacyAdminHelpers {
 	 */
 	public function save_square_customer_id( int $user_id ): void {
 
-		if ( ! current_user_can( 'edit_user', $user_id ) ) {
+		// Matches the render gate. `edit_user` alone would let any user rebind
+		// their own account to an arbitrary Square customer record.
+		if ( ! current_user_can( 'edit_users' ) || ! current_user_can( 'edit_user', $user_id ) ) {
+			return;
+		}
+
+		if ( ! isset( $_POST['_wpnonce'] ) || ! wp_verify_nonce(
+			sanitize_key( wp_unslash( $_POST['_wpnonce'] ) ),
+			'update-user_' . $user_id
+		) ) {
 			return;
 		}
 

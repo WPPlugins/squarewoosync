@@ -3,9 +3,9 @@
 Contributors: pixeldevsau, squarewoosync
 Tags: square, square sync, woocommerce square, square payments, square inventory
 Requires at least: 6.1
-Tested up to: 7.0
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 7.1.0
+Stable tag: 7.1.3
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -15,7 +15,7 @@ Square sync for WooCommerce — connect your Square POS to sync Square products,
 Square Sync for WooCommerce makes connecting your Square POS with WooCommerce effortless. Automatically sync Square products, Square inventory, Square orders, and Square customer data directly to your WooCommerce store. No more manual updates or inventory mismatches between Square and WooCommerce. Accept Square payments including Cash App Pay, Google Pay, Apple Pay, and credit cards — and keep your Square and WooCommerce stores running in perfect sync with real-time Square updates available in the Pro version.
 
 ### Pro Plugin Demo:
-https://www.youtube.com/watch?v=Ja_6UBHnDXk
+https://www.youtube.com/watch?v=ooAMdCYbZ_s
 
 ### NEW — AI Assistant (Pro):
 
@@ -122,6 +122,15 @@ We provide dedicated customer support for any Square integration questions or is
 9. AI Assistant (Pro) — chat that diagnoses sync issues from your logs and syncs products for you
 
 == Changelog ==
+= 7.1.3 =
+* Compatibility: tested against WordPress 7.2.
+
+= 7.1.2 =
+* Compatibility: tested against WordPress 7.1.
+
+= 7.1.1 =
+* Security patch. All sites should update.
+
 = 7.1.0 =
 * New: AI Assistant tab — a preview of the Pro AI Assistant, which answers questions, diagnoses sync problems from your own logs, and (with your approval) changes settings, syncs and imports Square products, exports products to Square, and drafts support emails. Upgrade to Pro to chat.
 
